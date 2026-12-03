@@ -27,6 +27,7 @@ export interface DraftEditorProps {
   readonly workspacePickerOpen: boolean
   readonly onWorkspaceKeyDown: KeyboardEventHandler<HTMLDivElement>
   readonly hint: string | null
+  readonly suggestion?: ReactNode
   readonly showPlaceholder: boolean
 }
 
@@ -37,7 +38,7 @@ export interface DraftEditorProps {
  */
 export function DraftEditor({
   classNames: css, editor, scrollRef, editable, editorDisabled, phase, placeholderText, ariaLabel,
-  workspaceTrigger, workspacePickerOpen, onWorkspaceKeyDown, hint, showPlaceholder, placeholderSessionId, renderSlotChain,
+  suggestion, workspaceTrigger, workspacePickerOpen, onWorkspaceKeyDown, hint, showPlaceholder, placeholderSessionId, renderSlotChain,
 }: DraftEditorProps): ReactNode {
   const placeholderId = useId()
   return (
@@ -65,6 +66,7 @@ export function DraftEditor({
               : renderSlotChain('conversation.input.placeholder', { sessionId: placeholderSessionId }, { fallback: placeholderText })}
           </div>
         )}
+        {suggestion}
         <DecoratorPortals editor={workspaceTrigger ? null : editor} />
       </HoverCardGroup>
     </div>

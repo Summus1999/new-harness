@@ -198,6 +198,7 @@
     "apps/web/tests/draft-attachment-session-switch.e2e.ts",
     "apps/web/tests/composer-focus.e2e.ts",
     "apps/web/tests/composer-placeholder.e2e.ts",
+    "apps/web/tests/composer-prediction.e2e.ts",
     "apps/web/tests/context-meter.e2e.ts",
     "apps/web/tests/cordis-tool-round.e2e.ts",
     "apps/web/tests/web-search-round.e2e.ts",
@@ -353,6 +354,7 @@
     { "path": "./packages/extensions/creation-recommendations" },
     { "path": "./packages/extensions/plugin-recommendations" },
 
+    { "path": "./packages/experimental/composer-prediction/tsconfig.host.json" },
     { "path": "./packages/experimental/client-ui-cot-translation/tsconfig.host.json" },
     { "path": "./packages/experimental/client-ui-connectors/tsconfig.host.json" },
     { "path": "./packages/experimental/cot-translation-bundle" },

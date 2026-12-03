@@ -334,6 +334,18 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
      * the document body because the docked composer contains them.
      */
     'conversation.composer.bar': { kind: 'single'; scope: 'session-maybe'; owner: ComposerBarOwnerProps }
+    /** Optional preview outside the editable document, mounted only while the main draft is empty. */
+    'conversation.input.suggestion': {
+      kind: 'single'
+      scope: 'session'
+      owner: {
+        running: boolean
+        mobile: boolean
+        draftRev: number
+        available: () => boolean
+        bind: (handle: (action: 'accept' | 'dismiss') => boolean) => () => void
+      }
+    }
     /**
      * Select by Session id to show noninteractive inline guidance in the built-in empty editor.
      * Its text names the textbox. When every selector declines, the editor shows its built-in prompt.
@@ -686,6 +698,7 @@ const baseComposerChildren = {
 /** Child slots owned by the built-in input bar. */
 export const inputBarChildren = {
   ...baseComposerChildren,
+  'conversation.input.suggestion': { kind: 'single', scope: 'session' },
   'conversation.input.placeholder': { kind: 'chain', scope: 'session', inline: true },
 } as const satisfies ChildrenDecl
 

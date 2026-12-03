@@ -1,0 +1,43 @@
+# Bilingual-pair consistency record for 2026-12-03-composer-predictions.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/proposed/feature/2026-12-03-composer-predictions.md
+/agent-note-predicting-the-next-user-message-in-the-composer:
+  en: 3d98bb5e6aa2f207
+  zh: 1da96c9f2b7a7057
+/agent-note-predicting-the-next-user-message-in-the-composer/problem:
+  en: b782bcde4b80510a
+  zh: 9cd6b86d1cc3853b
+/agent-note-predicting-the-next-user-message-in-the-composer/proposal:
+  en: 3f1c7074193d48a5
+  zh: 08eb77c55621aec2
+/agent-note-predicting-the-next-user-message-in-the-composer/proposal/what-codex-establishes:
+  en: c2352144a0295d94
+  zh: f814b2048732df3b
+/agent-note-predicting-the-next-user-message-in-the-composer/proposal/request-and-ownership:
+  en: 077bb0221cc8ac4e
+  zh: cba9afab6c332fa2
+/agent-note-predicting-the-next-user-message-in-the-composer/proposal/eligibility-and-races:
+  en: 058031bee9332034
+  zh: 6421554a7125fefd
+/agent-note-predicting-the-next-user-message-in-the-composer/proposal/context-and-inference:
+  en: 028336021d096370
+  zh: d6c5c3445c779367
+/agent-note-predicting-the-next-user-message-in-the-composer/proposal/output-and-interaction:
+  en: 18d28537038cad7e
+  zh: 23e5dbad69aab14e
+/agent-note-predicting-the-next-user-message-in-the-composer/proposal/cost-and-failures:
+  en: 3377b31d412b1310
+  zh: 53373dc753bdeeff
+/agent-note-predicting-the-next-user-message-in-the-composer/proposal/implementation-sequence:
+  en: f484c6e4386f3323
+  zh: 67b8349e88eb74d9
+/agent-note-predicting-the-next-user-message-in-the-composer/alternatives-considered:
+  en: 3d127a4361f844a8
+  zh: df28c7f30729508b
+/agent-note-predicting-the-next-user-message-in-the-composer/acceptance-criteria:
+  en: 19749780792e8c06
+  zh: c6e0457322c92ded
+/agent-note-predicting-the-next-user-message-in-the-composer/risks:
+  en: 493db15fecc4a9ff
+  zh: 2631e14e648eae76

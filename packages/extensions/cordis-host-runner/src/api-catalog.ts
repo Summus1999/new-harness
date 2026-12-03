@@ -733,6 +733,19 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'composerPrediction',
+    summary: 'Session-bound Remote and owner of all in-flight prediction work.',
+    description: 'Session-bound Remote and owner of all in-flight prediction work.',
+    methods: [
+      {
+        signature: '@Remote({ resources: { session: sessionId => sessionId } }) async predict(sessionId: SessionId, endSeq: SessionSeq, signal: AbortSignal): Promise<ComposerPredictionResult>',
+        description: 'Atomically claim one live completion. No history lookup or Session activation.',
+        parameters: [{ name: 'sessionId', description: 'currently displayed Session.' }, { name: 'endSeq', description: 'sequence of its latest completed turn end.' }, { name: 'signal', description: 'withdrawal of the requesting editor.' }],
+        returns: 'one editable line or a normal abstention.',
+      },
+    ],
+  },
+  {
     key: 'computerUse',
     summary: 'Owns one optional provider registration in the shared computer-use service.',
     description: 'Owns one optional provider registration in the shared computer-use service.',
@@ -7547,6 +7560,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'CompactionTrigger',
     declaration: 'export type CompactionTrigger = \'pressure\' | \'context-overflow\';',
+  },
+  {
+    name: 'ComposerPredictionResult',
+    declaration: 'export type ComposerPredictionResult = {\n    kind: \'none\';\n    endSeq: SessionSeq;\n} | {\n    kind: \'suggestion\';\n    endSeq: SessionSeq;\n    text: string;\n};',
   },
   {
     name: 'CompositionRowEnablement',

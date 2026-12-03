@@ -1,0 +1,46 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/composer-prediction/README.md
+/:
+  en: 152ea1f37b2d7190
+  zh: f5bd8e8b1570f0c4
+/next-message-suggestions:
+  en: 2554d214382e79ce
+  zh: 685d8d378a7ef217
+/next-message-suggestions/summary:
+  en: db4f7b74282cc948
+  zh: 216023637e44c458
+/next-message-suggestions/table-of-contents:
+  en: b563e4ec4727d0de
+  zh: ef37133ee1299caa
+/next-message-suggestions/use-this-package:
+  en: fbdc77262a7568ab
+  zh: 16b54789f50024ff
+/next-message-suggestions/understand-the-implementation:
+  en: a1fe0bff973f676c
+  zh: 218dfb7ba363b977
+/next-message-suggestions/further-exploration:
+  en: c923cac0638ef19e
+  zh: 5919ab5a8b2838bd
+/next-message-suggestions/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/next-message-suggestions/model-experience/predict-a-follow-up:
+  en: 40e484dd47025381
+  zh: 4b3e86e9e1c6576b
+/next-message-suggestions/model-experience/predict-a-follow-up/what-the-model-sees:
+  en: 4e8a9b363f6dbb06
+  zh: c88c3814b0ed122b
+/next-message-suggestions/model-experience/predict-a-follow-up/token-effect:
+  en: ec7f3f2d2f8a32de
+  zh: e08d5ad775030558
+/next-message-suggestions/model-experience/predict-a-follow-up/kv-cache-effect:
+  en: ad6a76ae93b304c0
+  zh: 41f151c25c94ad03
+/next-message-suggestions/known-limitations-and-deferred-work:
+  en: 56edbc81bcf49cd2
+  zh: ad614eca84eb83be
+/next-message-suggestions/known-limitations-and-deferred-work/dev-note:
+  en: 0903fee542bfc714
+  zh: 147f92157b3853fb

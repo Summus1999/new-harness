@@ -1,0 +1,32 @@
+/* Match the editable text origin and let long suggestions grow with the editor. */
+.suggestion {
+  position: relative;
+  display: inline-flex;
+  align-items: baseline;
+  max-width: 100%;
+  width: fit-content;
+  min-width: 0;
+  padding: 4px 8px 6px 14px;
+  gap: 8px;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: start;
+  color: var(--dsw-alias-label-tertiary);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.suggestion kbd {
+  font: inherit;
+  font-size: 12px;
+  line-height: 16px;
+  padding: 0 4px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+
+@media (hover: hover) {
+  .suggestion:hover { color: var(--dsw-alias-label-secondary); }
+}

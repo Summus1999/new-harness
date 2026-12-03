@@ -12,7 +12,7 @@ import { contextMenuHook, responsiveHooks, themeHooks } from '@deepseek-ai/dsh-c
 import * as uiPrimitives from '@deepseek-ai/dsh-client-ui-primitives/client'
 import './control-row-dom.ts'
 import type { InboxState } from '@deepseek-ai/dsh-agent/types'
-import type { GlobalStandardProps } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { GlobalStandardProps, OwnerOf } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, within } from '@testing-library/react'
 import { createPortal } from 'react-dom'
@@ -332,6 +332,27 @@ function editableOf(input: HTMLElement): boolean {
 function writeDraft(shell: SessionInputShell, text: string): void {
   act(() => { shell.setDraft(text) })
 }
+
+it('lets only the current empty composer handle suggestion keys', () => {
+  const b = bench()
+  const slot = 'conversation.input.suggestion'
+  const owner = b.slotCalls.find(row => row.key === slot)?.owner as OwnerOf<typeof slot>
+  expect(owner.available()).toBe(true)
+  const release = owner.bind(() => false)
+  const handle = vi.fn(() => true)
+  const stop = owner.bind(handle)
+  release()
+  expect(fireEvent.keyDown(b.textarea, { key: 'Tab', keyCode: 9 })).toBe(false)
+  expect(handle).toHaveBeenCalledWith('accept')
+  fireEvent.compositionStart(b.textarea)
+  expect(handle).toHaveBeenCalledWith('dismiss')
+  expect(owner.available()).toBe(false)
+  fireEvent.compositionEnd(b.textarea, { data: '' })
+  stop()
+  writeDraft(b.shell, 'my draft')
+  expect(owner.available()).toBe(false)
+  expect(b.sink).not.toHaveBeenCalled()
+})
 
 describe('composer focus handoff', () => {
   it.each(['hero', 'composer'] as const)('focuses the %s editor when its card background is pressed', (variant) => {
@@ -2213,7 +2234,7 @@ describe('command launcher chrome and control seats', () => {
     // Every seat dispatched, nothing rendered (render passes may repeat; the
     // seat set is the contract).
     expect([...new Set(slotCalls.map(c => c.key))]).toEqual([
-      'conversation.input.overlay', 'conversation.input.attachments',
+      'conversation.input.overlay', 'conversation.input.attachments', 'conversation.input.suggestion',
       'conversation.input.permission', 'conversation.input.plan', 'conversation.input.left',
       'conversation.input.right', 'conversation.input.model', 'conversation.input.activity',
       'conversation.composer.dock',

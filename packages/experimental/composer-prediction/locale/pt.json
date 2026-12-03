@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Sugestões de mensagens",
+    "description": "Sugere uma mensagem editável a partir da conversa recente. Consultas adicionais podem ser cobradas e são registradas na sessão.",
+    "detail": "docs/DETAIL.md"
+  }
+}

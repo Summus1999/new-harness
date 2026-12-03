@@ -224,6 +224,17 @@
   caret-color: transparent;
 }
 
+.grow:has([data-composer-suggestion]) {
+  --dsh-placeholder-visibility: hidden;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.grow > .input,
+.grow [data-composer-suggestion] {
+  grid-area: 1 / 1;
+}
+
 .input[data-composer-composing] + .placeholder {
   visibility: hidden;
 }
@@ -233,6 +244,7 @@
    ellipsized line: a wrapped second line would clip against the docked
    36px floor. */
 .placeholder {
+  visibility: var(--dsh-placeholder-visibility, visible);
   position: absolute;
   inset: 4px 8px auto 14px;
   color: var(--dsw-alias-label-caption);

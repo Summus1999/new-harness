@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Sugerencias de mensajes",
+    "description": "Sugiere un mensaje editable según la conversación reciente. Las consultas adicionales pueden tener coste y se guardan en el registro de sesión.",
+    "detail": "docs/DETAIL.md"
+  }
+}
