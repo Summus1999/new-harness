@@ -196,7 +196,7 @@ describe('collapsed ChangeRequestCard', () => {
     ['listed failed checks', {
       checksRollup: 'failure',
       checks: [check('lint', { state: 'failure' }), check('test'), check('types', { state: 'failure' })],
-    }, '2 checks failed', 'failure'],
+    }, 'Checks failed (2)', 'failure'],
     ['cancelled checks', { checksRollup: 'failure', checks: [check('build', { state: 'cancelled' })] }, '1 checks cancelled', 'cancelled'],
     ['failed checks the host did not list', { checksRollup: 'failure', checksTruncated: true }, en['change.ci.failedUnlisted'], 'failure'],
   ] as const)('marks %s with a glyph and reads them in words', (_label, overrides, text, glyph) => {

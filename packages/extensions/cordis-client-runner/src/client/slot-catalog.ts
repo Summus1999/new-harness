@@ -2770,6 +2770,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     occupants: [
       'client-ui-schedule ScheduleCatalogAction id \'schedule-catalog\'',
       'client-ui-session-panel SessionPanelToggle id \'session-panel\'',
+      'experimental-client-ui-forge PullRequestHeader id \'forge.pull-requests\'',
       'experimental-liveshare LiveshareShareAction id \'liveshare-share\'',
     ],
     replaceRisk: 'none',

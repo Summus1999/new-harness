@@ -94,7 +94,8 @@ const REVIEW: Record<ChangeRequestSnapshot['reviewDecision'], ForgePanelKey> = {
   'none': 'change.review.none',
 }
 
-const FAILURE: Record<ForgeFailure['code'], ForgePanelKey> = {
+/** User-visible reasons a status read failed. */
+export const FAILURE: Record<ForgeFailure['code'], ForgePanelKey> = {
   'not-found': 'change.failure.notFound',
   'unauthenticated': 'change.failure.unauthenticated',
   'rate-limited': 'change.failure.rateLimited',
@@ -190,8 +191,10 @@ function finished(snapshot: ChangeRequestSnapshot, now: number, t: Translate): s
 /**
  * The checks outcome after the number: a spinner before the first read, the combined outcome of an open change
  * request that has checks, and nothing for a finished one, whose glyph already says how it ended.
+ * @param props - latest snapshot, or null before the first read.
+ * @returns the check glyph or loading indicator when applicable.
  */
-function Mark({ snapshot }: { readonly snapshot: ChangeRequestSnapshot | null }): ReactNode {
+export function CheckMark({ snapshot }: { readonly snapshot: ChangeRequestSnapshot | null }): ReactNode {
   if (snapshot === null) return <StateDot state="ongoing" size={12} />
   if (snapshot.state !== 'open') return null
   const ci = ciSummary(snapshot)
@@ -200,15 +203,12 @@ function Mark({ snapshot }: { readonly snapshot: ChangeRequestSnapshot | null })
 }
 
 /**
- * The status in words: the checks and the most urgent flag of an open change request, or the merge or close time.
- * The card's line shows it as glyphs, so assistive technology and the hover card read it here.
- * @param snapshot - change request status.
- * @param now - current epoch milliseconds for the relative time.
- * @param t - copy.
- * @returns the status text.
+ * Describe an open change request's checks and most urgent flag.
+ * @param snapshot - current change request.
+ * @param t - panel copy.
+ * @returns the check summary and any flag.
  */
-function statusText(snapshot: ChangeRequestSnapshot, now: number, t: Translate): string {
-  if (snapshot.state !== 'open') return finished(snapshot, now, t)
+export function openStatus(snapshot: ChangeRequestSnapshot, t: Translate): string {
   const ci = ciSummary(snapshot)
   const checks = ci.kind === 'failed'
     ? ci.count > 0 ? t('change.ci.failed', { count: ci.count }) : t('change.ci.failedUnlisted')
@@ -527,6 +527,18 @@ export function reviewOutcome(
 }
 
 /**
+ * Describe conflicts with the base branch.
+ * @param snapshot - change request status.
+ * @param t - panel copy.
+ * @returns the merge state.
+ */
+export function mergeStatus(snapshot: ChangeRequestSnapshot, t: Translate): string {
+  return snapshot.mergeability === 'mergeable'
+    ? t('change.merge.mergeable')
+    : snapshot.mergeability === 'conflicting' ? t('change.merge.conflicting', { base: snapshot.baseBranch }) : t('change.merge.unknown')
+}
+
+/**
  * Render the merge state of an open change request: whether it conflicts with its base, and the branch update.
  * @param props - the change request, its snapshot, the update action, and copy.
  * @returns the row.
@@ -537,11 +549,8 @@ export function MergeStateRow({ entry, snapshot, updateBranch, t }: {
   readonly updateBranch: ChangeRequestActions['updateBranch']
   readonly t: Translate
 }): ReactNode {
-  const merge = snapshot.mergeability === 'mergeable'
-    ? t('change.merge.mergeable')
-    : snapshot.mergeability === 'conflicting' ? t('change.merge.conflicting', { base: snapshot.baseBranch }) : t('change.merge.unknown')
   return (
-    <MergeRow entry={entry} snapshot={snapshot} value={merge} updateBranch={updateBranch}
+    <MergeRow entry={entry} snapshot={snapshot} value={mergeStatus(snapshot, t)} updateBranch={updateBranch}
       icon={<ChangeRequestGlyph tone="merged" tinted={false} size={16} />}
       tone={snapshot.mergeability === 'conflicting' ? 'error' : undefined} t={t} />
   )
@@ -606,7 +615,10 @@ export function ChangeRequestCard({
   // A notice replaces the status, so a failed read never reads its stale status beside it.
   const status: PanelDetailsProps['status'] = notice !== undefined
     ? { state: 'warning', label: t(notice) }
-    : snapshot === null ? undefined : { state: dotOf(tone, snapshot), label: statusText(snapshot, now, t) }
+    : snapshot === null ? undefined : {
+      state: dotOf(tone, snapshot),
+      label: snapshot.state === 'open' ? openStatus(snapshot, t) : finished(snapshot, now, t),
+    }
   const viewChanges = snapshot !== null && entry.ref !== null ? actions.viewChanges : undefined
   const open = (event: MouseEvent): void => {
     if (viewChanges === undefined || event.metaKey || event.ctrlKey) actions.openLink(url)
@@ -628,7 +640,7 @@ export function ChangeRequestCard({
       </button>
       <span data-row-part="trailing" className={css.status}>
         {number !== null && <span className={css.number}>{t('change.number', { number })}</span>}
-        {notice === undefined && <Mark snapshot={snapshot} />}
+        {notice === undefined && <CheckMark snapshot={snapshot} />}
         {!expanded && notice === undefined && status !== undefined && <span className={css.visuallyHidden}>{status.label}</span>}
         {actions.renderActions?.({ url: entry.url, ref: entry.ref, headSha: snapshot?.headSha ?? null, state: snapshot?.state ?? null })}
       </span>

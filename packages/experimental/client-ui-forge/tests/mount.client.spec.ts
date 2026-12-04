@@ -24,6 +24,7 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { RemoteError, type RemoteResult, type TypertRemoteContribution } from '@deepseek-ai/dsh-typert-protocol'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ActionToast } from '../src/client/ActionToast.tsx'
+import { PullRequestHeader } from '../src/client/PullRequestHeader.tsx'
 import { AttentionIndicator, type AttentionIndicatorInjected } from '../src/client/AttentionIndicator.tsx'
 import { CHANGES_ID, CHANGES_KIND, changesAddress } from '../src/client/changes-address.ts'
 import {
@@ -517,8 +518,7 @@ describe('mountForgePanel registration', () => {
     expect(f.entry('sidebar.right.pane.tab', ChangesTab)).toMatchObject({ options: { key: CHANGES_ID }, locale: NS })
     expect(f.entry('sidebar.right.pane.tab', ChangesTab)?.store).toBeDefined()
     expect(f.entry('sidebar.right.pane.tab.title', ChangesTabTitle)).toMatchObject({ options: { key: CHANGES_ID }, locale: NS })
-    // The Session panel replaces the header button, and the branch is named in the panel and the Session list.
-    expect(f.ctx.slots.entries('conversation.session.header.utilities')).toEqual([])
+    expect(f.entry('conversation.session.header.utilities', PullRequestHeader)).toMatchObject({ options: { id: 'forge.pull-requests' }, locale: NS })
     expect(f.ctx.slots.entries('conversation.session.header.actions')).toEqual([])
     expect(f.entry('conversation.hero.options', WorktreeToggle)).toMatchObject({ options: { id: 'forge-panel.worktree' }, locale: NS })
     expect(f.entry('conversation.input.dock', WorktreeProgress)).toMatchObject({ options: { id: 'forge-panel.worktree', order: 5 }, locale: NS })
@@ -554,6 +554,7 @@ describe('mountForgePanel registration', () => {
       ['conversation.session.panel.environment.row', LocalChangesRow],
       ['conversation.session.panel.environment.row', ConnectionRow],
       ['conversation.session.panel.indicator', AttentionIndicator],
+      ['conversation.session.header.utilities', PullRequestHeader],
       ['sidebar.right.pane.tab', ChangesTab],
       ['sidebar.right.pane.tab.title', ChangesTabTitle],
       ['conversation.hero.options', WorktreeToggle],
@@ -661,6 +662,9 @@ describe('mountForgePanel Session stores', () => {
   it('shares one panel stream per Session between the Session panel entries, the worktree option, and the worktree card', async () => {
     const f = await fixture()
     const tab = f.section(S1)
+    const header = f.entry('conversation.session.header.utilities', PullRequestHeader)?.inject?.(S1 as never)
+    expect(header).toMatchObject({ hooks: { panel: tab.hooks.panel } })
+    expect(header).toHaveProperty('rerunChecks')
     const faces = [f.actions(S1), f.checkout(S1), f.local(S1), f.connection(S1), f.attention(S1), f.worktree(S1), f.progress(S1)]
     for (const face of faces) {
       expect(face.hooks.panel).toBe(tab.hooks.panel)

@@ -755,8 +755,7 @@ async function chooseCardAction(page: Page, change: Locator, name: string, item:
   await page.getByRole('menuitem', { name: item, exact: true }).click()
 }
 
-/** Accessible name of the panel toggle while a change request needs attention. */
-const TOGGLE_ATTENTION = '会话面板 本会话的变更请求需要处理'
+const FAILED_PR = '#7 · 检查失败'
 
 /**
  * A Session panel row as the panel's row rules lay it out: its height, how far
@@ -1071,7 +1070,7 @@ it.skipIf(MODE === 'record')('adds a host on the GitLab row of the Plugins page,
  * @param sessionId - Session whose binding records are read.
  */
 async function expectNumberedReference({ scaffold, page, project, tripwire }: PanelLaunch, sessionId: SessionId): Promise<void> {
-  await page.getByRole('button', { name: TOGGLE_ATTENTION, exact: true }).waitFor({ timeout: 20_000 })
+  await page.getByRole('button', { name: FAILED_PR, exact: true }).waitFor({ timeout: 20_000 })
   await showSessionPanel(page)
   const change = page.locator(`[data-forge-change="${PULL}"]`)
   await change.locator('[data-forge-opens]').filter({ hasText: 'Add the pull request panel' }).waitFor({ timeout: 20_000 })
@@ -1153,10 +1152,9 @@ it.skipIf(MODE === 'record')('starts a Session in a worktree before its first me
   expect(notice).toBeLessThan(events.findIndex(event => event.type === 'assistant/message'))
 
   // A change request bound the way a `gh pr create` result binds one.
-  // The panel docked beside the conversation above; the toggle's attention mark is read with it hidden.
   await dismissSessionPanel(page)
   scaffold.ctx.forgeSession.track(session, PULL)
-  await page.getByRole('button', { name: TOGGLE_ATTENTION, exact: true }).waitFor({ timeout: 20_000 })
+  await page.getByRole('button', { name: FAILED_PR, exact: true }).waitFor({ timeout: 20_000 })
   expect(await sessionPanelToggle(page).getAttribute('aria-expanded')).toBe('false')
 
   // The Session row marks the worktree and its change request's state, and its hover card names both.
@@ -2966,6 +2964,28 @@ it.skipIf(MODE === 'record')('summarizes checks, reviewers, and the merge state 
   const session = scaffold.ctx.sessions.get(await settled)
   if (session === undefined) throw new Error('Session must stay loaded')
   scaffold.ctx.forgeSession.track(session, PULL)
+  const header = page.locator('[data-forge-pr-header]')
+  const status = header.getByRole('button', { name: '#7 · 3 项检查失败' })
+  await status.waitFor({ timeout: 20_000 })
+  await compareOrRefreshGolden(join(EXPECTED, 'pr-header.expected.md'),
+    await captureStableAria(page, '[data-forge-pr-header]', scaffold.workspaceCwd), MODE)
+  await status.click()
+  const details = page.getByRole('menu')
+  await details.getByText('github.com/octo/demo', { exact: true }).waitFor()
+  await details.getByRole('menuitem', { name: /windows \/ coverage/ }).waitFor()
+  await page.keyboard.press('Escape')
+  await details.waitFor({ state: 'detached' })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await header.getByRole('button', { name: '重跑失败项' }).waitFor({ state: 'hidden' })
+  await status.click()
+  await details.getByRole('menuitem', { name: '重跑失败项' }).waitFor()
+  await page.keyboard.press('Escape')
+  await details.waitFor({ state: 'detached' })
+  await page.setViewportSize({ width: 1680, height: 1000 })
+  await header.getByRole('button', { name: '重跑失败项' }).click()
+  await page.getByText('已请求重跑 #7 的检查', { exact: true }).waitFor()
+  const rerunPath = 'repos/octo/demo/actions/runs/41/rerun-failed-jobs'
+  expect(await rerunsOf(root)).toEqual([rerunPath])
   await showSessionPanel(page)
   const card = page.locator(`[data-forge-change="${PULL}"]`)
   // The card chooses its default expansion once its first status arrives, which names the title.
@@ -2982,8 +3002,7 @@ it.skipIf(MODE === 'record')('summarizes checks, reviewers, and the merge state 
     .toEqual(['failed', 'running'])
   await menu.getByRole('menuitem', { name: '显示其余 3 项（通过、跳过）', exact: true }).waitFor()
   await menu.getByRole('menuitem', { name: '重跑失败项', exact: true }).click()
-  await page.getByText('已请求重跑 #7 的检查', { exact: true }).waitFor()
-  expect(await rerunsOf(root)).toEqual(['repos/octo/demo/actions/runs/41/rerun-failed-jobs'])
+  await expect.poll(() => rerunsOf(root)).toEqual([rerunPath, rerunPath])
 
   // The review row shows the first avatars; its menu lists every reviewer and the requests.
   const review = card.locator('[data-forge-review]')
