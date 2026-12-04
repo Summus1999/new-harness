@@ -31,6 +31,7 @@ import { ViewedFiles } from './viewed-files.ts'
 import { formatReviewComment, reviewQuoteSummary, type ReviewSelection } from './review.ts'
 import { formatThreadQuote, threadQuoteSummary } from './review-threads.ts'
 import { ActionToast } from './ActionToast.tsx'
+import { PullRequestHeader, type PullRequestHeaderInjected } from './PullRequestHeader.tsx'
 import { AttentionIndicator, type AttentionIndicatorInjected } from './AttentionIndicator.tsx'
 import { CHANGES_ID, CHANGES_KIND, changesAddress, changesDefinition, parseChangesAddress, type ChangesSource } from './changes-address.ts'
 import {
@@ -316,17 +317,26 @@ function registerUi(ctx: Context): void {
   const openChanges = (sessionId: SessionId, source: ChangesSource): void => {
     ctx.sidebarRight.openResourceIn(sessionId, changesAddress({ sessionId, source }))
   }
+  const checkActions = (sessionId: SessionId): Omit<PullRequestHeaderInjected, keyof ConnectionRowInjected> => ({
+    refresh: refreshOf(sessionId),
+    readChecks: async (url, headSha, signal) => {
+      const result = await ctx.remote.forgePanel.changeRequestChecks(sessionId, url, headSha, signal)
+      if (!result.ok) throw new Error(result.error.message)
+      return result.value
+    },
+    rerunChecks: async (entry, request) => {
+      reportAction(entry, await ctx.remote.forgePanel.rerunChecks(sessionId, entry.url, request),
+        { done: 'toast.rerunRequested', stale: 'toast.rerunStale', failed: 'toast.rerunFailed' })
+    },
+    openLink,
+    viewChanges: (entry) => { openChanges(sessionId, { kind: 'change', url: entry.url }) },
+  })
   const sectionFace = (sessionId: SessionId): ChangeRequestsSectionInjected => {
-    const store = storesOf(sessionId)
     return {
-      hooks: { panel: store.panel.hooks.panel, locale },
-      refresh: refreshOf(sessionId),
+      ...checkActions(sessionId),
+      hooks: { panel: storesOf(sessionId).panel.hooks.panel, locale },
+      copyText,
       remove: (entry) => { remove(sessionId, entry) },
-      readChecks: async (url, headSha, signal) => {
-        const result = await ctx.remote.forgePanel.changeRequestChecks(sessionId, url, headSha, signal)
-        if (!result.ok) throw new Error(result.error.message)
-        return result.value
-      },
       markReady: async (entry) => {
         reportAction(entry, await ctx.remote.forgePanel.markReady(sessionId, entry.url),
           { done: 'toast.markedReady', failed: 'toast.markReadyFailed' })
@@ -338,10 +348,6 @@ function registerUi(ctx: Context): void {
       autoMerge: async (entry, request) => {
         reportAction(entry, await ctx.remote.forgePanel.setAutoMerge(sessionId, entry.url, request),
           { done: request.enabled ? 'toast.autoMergeEnabled' : 'toast.autoMergeCancelled', stale: 'toast.autoMergeStale', failed: 'toast.autoMergeFailed' })
-      },
-      rerunChecks: async (entry, request) => {
-        reportAction(entry, await ctx.remote.forgePanel.rerunChecks(sessionId, entry.url, request),
-          { done: 'toast.rerunRequested', stale: 'toast.rerunStale', failed: 'toast.rerunFailed' })
       },
       requestReviews: async (entry, reviewers) => {
         reportAction(entry, await ctx.remote.forgePanel.requestReviews(sessionId, entry.url, reviewers),
@@ -357,9 +363,6 @@ function registerUi(ctx: Context): void {
         reportAction(entry, await ctx.remote.forgePanel.updateBranch(sessionId, entry.url, request.method, request.headSha),
           { done: 'toast.branchUpdated', stale: 'toast.branchUpdateStale', failed: 'toast.branchUpdateFailed' })
       },
-      openLink,
-      copyText,
-      viewChanges: (entry) => { openChanges(sessionId, { kind: 'change', url: entry.url }) },
     }
   }
   const sectionActionsFace = (sessionId: SessionId): ChangeRequestsActionsInjected => ({
@@ -506,6 +509,10 @@ function registerUi(ctx: Context): void {
       name: 'conversation.session.panel.environment.row', id: 'forge.connection', order: 40, locale: NS, inject: connectionFace,
     }, ConnectionRow)
   })
+  ctx.slots.inject('conversation.session.header.utilities', () => ctx.slots.register({
+    name: 'conversation.session.header.utilities', id: 'forge.pull-requests', locale: NS,
+    inject: (sessionId): PullRequestHeaderInjected => ({ ...connectionFace(sessionId), ...checkActions(sessionId) }),
+  }, PullRequestHeader))
   ctx.slots.inject('conversation.session.panel.indicator', () => ctx.slots.register({
     name: 'conversation.session.panel.indicator',
     id: 'forge.attention',

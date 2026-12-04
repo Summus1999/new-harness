@@ -21,13 +21,14 @@ export type AttentionIndicatorProps =
   & PropsLocale<typeof NS>
 
 /**
- * Render a yellow dot, named for assistive technology, while any bound change
- * request has failing checks, requested changes, or a merge conflict.
+ * Render a yellow dot, named for assistive technology, while a bound change request outside the PR header
+ * has failing checks, requested changes, or a merge conflict.
  * @param props - panel snapshot hook and copy.
  * @returns the indicator, or null while nothing needs attention.
  */
 export function AttentionIndicator({ usePanel, t }: AttentionIndicatorProps): ReactNode {
-  const attention = usePanel(snapshot => snapshot.state?.changeRequests.some(needsAttention) === true)
+  const attention = usePanel(snapshot => snapshot.state?.changeRequests.some(entry =>
+    entry.forge?.changeRequestNoun !== 'pull-request' && needsAttention(entry)) === true)
   if (!attention) return null
   return (
     <span className={css.attention} data-forge-attention="">

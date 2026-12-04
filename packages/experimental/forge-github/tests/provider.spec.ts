@@ -991,16 +991,18 @@ describe('GitHub provider overview and viewed marks', () => {
     expect(gh.calls).toHaveLength(1)
   })
 
-  it('reruns each workflow run with a failed Actions job once, after confirming the head', async () => {
+  it.each([demo, enterprise])('reruns each failed Actions workflow once on $host after confirming the head', async (repo) => {
     const actions = (name: string, conclusion: string, run: number | null) => ({ ...checkRun(name, 'COMPLETED', conclusion),
       checkSuite: { app: { id: 'github-actions' }, workflowRun: { databaseId: run, event: 'pull_request', workflow: { id: name, name } } } })
     const contexts = [actions('lint', 'FAILURE', 41), actions('test', 'FAILURE', 41), actions('e2e', 'FAILURE', 42), actions('docs', 'SUCCESS', 43),
       actions('other', 'FAILURE', null)]
     const gh = fakeGh(args => args[1] === 'graphql' ? output({ data: { r0: { p0: pullRequestNode(1, {}, contexts) } } }) : output(''))
-    await expect(provider(gh.run).rerunChecks(pull(1), { headSha: HEAD }, signal)).resolves.toBeUndefined()
+    await expect(provider(gh.run).rerunChecks(pull(1, repo), { headSha: HEAD }, signal)).resolves.toBeUndefined()
+    expect(gh.calls[0]?.slice(0, 4)).toEqual(['api', 'graphql', '--hostname', repo.host])
+    const path = `repos/${repo.owner}/${repo.name}/actions/runs`
     expect(gh.calls.filter(args => args[0] === 'api' && args[1] !== 'graphql')).toEqual([
-      ['api', '--hostname', 'github.com', '--method', 'POST', 'repos/octo/demo/actions/runs/41/rerun-failed-jobs'],
-      ['api', '--hostname', 'github.com', '--method', 'POST', 'repos/octo/demo/actions/runs/42/rerun-failed-jobs'],
+      ['api', '--hostname', repo.host, '--method', 'POST', `${path}/41/rerun-failed-jobs`],
+      ['api', '--hostname', repo.host, '--method', 'POST', `${path}/42/rerun-failed-jobs`],
     ])
   })
 

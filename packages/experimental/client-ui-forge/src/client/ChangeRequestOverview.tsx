@@ -273,21 +273,45 @@ export function rerunOf(displayed: ChangeRequestSnapshot, rerunChecks: OverviewA
  */
 export function ChecksRow({ entry, snapshot, openLink, readChecks, rerunChecks, t }: ChecksRowProps): ReactNode {
   const [open, setOpen] = useState(false)
-  const [quiet, setQuiet] = useState(false)
   const [busy, run] = useBusy()
-  const { headSha } = snapshot
   const { displayed, read, retry } = useCompleteChecks(snapshot, open, readChecks)
   if (displayed.checks.length === 0 && !displayed.checksTruncated) {
     return <div className={css.row}><RowParts label={t('change.row.checks')} icon={<CheckGlyph state="neutral" />} value={t('change.ci.none')} opens={false} /></div>
   }
   const counts = checkCounts(displayed.checks)
-  const rerun = rerunOf(displayed, rerunChecks)
+  const close = (): void => { setOpen(false) }
+  const rollup = displayed.checksRollup === 'none' ? 'neutral' : displayed.checksRollup
+  return (
+    <Menu open={open} onClose={close} portal dense align="end" className={overview.rowAnchor} listClassName={overview.menu}
+      anchor={(
+        <button type="button" className={clsx(css.row, css.rowButton)} aria-haspopup="menu" aria-expanded={open} data-forge-checks=""
+          onClick={() => { if (open) close(); else setOpen(true) }}>
+          <RowParts label={t('change.row.checks')} icon={<CheckGlyph state={rollup} />} value={checksValue(displayed, t)} opens
+            tone={!displayed.checksTruncated && counts.failed > 0 ? 'error' : undefined} />
+        </button>
+      )}>
+      <CheckMenuItems entry={entry} snapshot={displayed} openLink={openLink} rerunChecks={rerunChecks}
+        close={close} busy={busy} run={run} t={t} />
+      <ChecksReadStatus read={read} retry={retry} t={t} />
+    </Menu>
+  )
+}
+
+/**
+ * List check groups, log links, and the rerun action in the card or header menu.
+ * @param props - displayed checks and actions whose pending state survives closing the menu.
+ * @returns the menu rows.
+ */
+export function CheckMenuItems({ entry, snapshot, openLink, rerunChecks, close, busy, run, t }: Omit<ChecksRowProps, 'readChecks'> & {
+  readonly close: () => void
+  readonly busy: boolean
+  readonly run: ReturnType<typeof useBusy>[1]
+}): ReactNode {
+  const [quiet, setQuiet] = useState(false)
+  const counts = checkCounts(snapshot.checks)
+  const rerun = rerunOf(snapshot, rerunChecks)
   const quietCount = counts.passed + counts.other
-  const close = (): void => {
-    setOpen(false)
-    setQuiet(false)
-  }
-  const rows = (kind: 'attention' | 'quiet'): ReactNode => checkGroups(displayed.checks, kind).map(({ group, label, checks }) => (
+  const rows = (kind: 'attention' | 'quiet'): ReactNode => checkGroups(snapshot.checks, kind).map(({ group, label, checks }) => (
     <div key={group} role="group" aria-label={t(label)} data-forge-check-group={group}>
       <div className={overview.menuLabel} role="presentation">{`${t(label)} · ${checks.length}`}</div>
       {checks.map((check, index) => {
@@ -308,20 +332,12 @@ export function ChecksRow({ entry, snapshot, openLink, readChecks, rerunChecks, 
       })}
     </div>
   ))
-  const rollup = displayed.checksRollup === 'none' ? 'neutral' : displayed.checksRollup
   return (
-    <Menu open={open} onClose={close} portal dense align="end" className={overview.rowAnchor} listClassName={overview.menu}
-      anchor={(
-        <button type="button" className={clsx(css.row, css.rowButton)} aria-haspopup="menu" aria-expanded={open} data-forge-checks=""
-          onClick={() => { if (open) close(); else setOpen(true) }}>
-          <RowParts label={t('change.row.checks')} icon={<CheckGlyph state={rollup} />} value={checksValue(displayed, t)} opens
-            tone={!displayed.checksTruncated && counts.failed > 0 ? 'error' : undefined} />
-        </button>
-      )}>
+    <>
       {rerun !== undefined && (
         <MenuItemButton icon={<IconRefreshOutlineRegular size={14} />} disabled={busy} onSelect={() => {
           close()
-          run(() => rerun(entry, { headSha }))
+          run(() => rerun(entry, { headSha: snapshot.headSha }))
         }}>
           {t('checks.rerunFailed')}
         </MenuItemButton>
@@ -334,8 +350,7 @@ export function ChecksRow({ entry, snapshot, openLink, readChecks, rerunChecks, 
           {t('checks.showQuiet', { count: quietCount })}
         </MenuItemButton>
       )}
-      <ChecksReadStatus read={read} retry={retry} t={t} />
-    </Menu>
+    </>
   )
 }
 

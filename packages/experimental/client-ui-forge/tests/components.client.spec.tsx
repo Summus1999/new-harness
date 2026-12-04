@@ -66,11 +66,14 @@ describe('AttentionIndicator', () => {
     expect(indicator(state).view.container.innerHTML).toBe('')
   })
 
-  it('marks change requests that need attention and names the mark', () => {
-    const b = indicator(ready({ changeRequests: [entry(1, snapshot(1)), entry(2, snapshot(2, { checksRollup: 'failure' }))] }))
+  it('keeps the mark for merge requests and leaves pull requests to the header', () => {
+    const pull = entry(1, snapshot(1, { checksRollup: 'failure' }))
+    const merge = { ...entry(2, snapshot(2, { checksRollup: 'failure' })),
+      forge: { forge: 'gitlab', label: 'GitLab', changeRequestNoun: 'merge-request' as const } }
+    const b = indicator(ready({ changeRequests: [pull, merge] }))
     const mark = b.view.container.querySelector('[data-forge-attention]')
     expect(mark?.textContent).toBe(en['header.attention'])
-    act(() => { b.panel.set({ state: ready({ changeRequests: [entry(1, snapshot(1))] }), disconnected: false }) })
+    act(() => { b.panel.set({ state: ready({ changeRequests: [pull] }), disconnected: false }) })
     expect(b.view.container.innerHTML).toBe('')
   })
 })
