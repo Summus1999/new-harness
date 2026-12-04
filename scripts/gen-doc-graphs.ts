@@ -380,6 +380,14 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Adapters register provider implementations; the loop and compaction call the provider-neutral stream service.',
   },
   {
+    key: 'llmBalance',
+    pkg: 'llm',
+    title: 'Provider balance queries',
+    mode: 'service',
+    consumers: ['client-ui-settings-account'],
+    note: 'The owner client lists active routes and requests a balance or the remaining plan quota from the registered adapter.',
+  },
+  {
     key: 'sessionLogDeepSeek',
     pkg: 'session-log-deepseek',
     title: 'Session-log upload policy',

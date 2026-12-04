@@ -26,7 +26,8 @@ describe.skipIf(MODE === 'record').each([false, true])('web e2e: native credenti
       welcomeNoticePending: true,
       ...desktop ? {} : { extraOverlayPath: fileURLToPath(new URL('./fixtures/onboarding-native/cordis.patch.yml', import.meta.url)) },
     })
-    browser = await chromium.launch()
+    const executablePath = process.env.DSH_PLAYWRIGHT_EXECUTABLE_PATH
+    browser = await chromium.launch(executablePath === undefined ? {} : { executablePath })
     page = await browser.newPage({ viewport: { width: 1440, height: 960 }, locale: ZH_BROWSER_LOCALE })
     // The shared menu golden uses the Linux shortcut profile on every test host.
     await page.addInitScript(() => { Object.defineProperty(navigator, 'platform', { value: 'Linux x86_64' }) })
@@ -65,13 +66,13 @@ describe.skipIf(MODE === 'record').each([false, true])('web e2e: native credenti
       await accountMenu.click()
       const menu = page.getByRole('menu')
       await menu.waitFor()
-      expect(await menu.getByRole('menuitem').count()).toBe(3)
-      for (const name of ['设置', '意见反馈', '登录']) {
+      expect(await menu.getByRole('menuitem').count()).toBe(4)
+      for (const name of ['设置', 'API 余额', '意见反馈', '登录']) {
         expect(await menu.getByRole('menuitem', { name, exact: true }).count()).toBe(1)
       }
       const menuBox = (await menu.boundingBox())!
       expect(Math.abs(menuBox.width - 124)).toBeLessThan(1)
-      expect(Math.abs(menuBox.height - 128)).toBeLessThan(1)
+      expect(Math.abs(menuBox.height - 168)).toBeLessThan(1)
       expect(Math.abs(triggerBox.y - (menuBox.y + menuBox.height) - 4)).toBeLessThan(1)
       for (const row of await menu.getByRole('menuitem').all()) {
         const rowBox = (await row.boundingBox())!

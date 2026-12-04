@@ -606,3 +606,18 @@ export interface GenerateOptions<Purpose extends string = LlmRequestPurpose> {
 }
 
 export type { MessageId, ToolCallId, ProviderRequestId, LlmAttemptId, ReasoningEffortId } from './brand.ts'
+
+/** An available balance in the original settlement currency, with optional funding details. */
+export interface LlmWallet {
+  currency: 'CNY' | 'USD'
+  available: string
+  paid?: string
+  granted?: string
+}
+
+/** Account funds, remaining plan percentages or a non-monetary query outcome. */
+export type LlmBalanceResult =
+  | { status: 'wallet'; wallets: LlmWallet[] }
+  | { status: 'plan'; remaining: number }
+  | { status: 'billing'; console: 'openai' | 'anthropic' | 'google' | 'zai' | 'zhipu' | 'minimax' | 'minimax-cn' }
+  | { status: 'unsupported' | 'missing' | 'auth' | 'timeout' | 'failed' }

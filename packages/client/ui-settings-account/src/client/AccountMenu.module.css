@@ -28,3 +28,8 @@
   font-size: 14px;
   line-height: 22px;
 }
+
+.trigger { position: relative; }
+.dot { position: absolute; inset-inline-end: 10px; top: 50%; width: 6px; height: 6px; margin-top: -3px; border-radius: 50%; background: var(--dsw-alias-state-warn-label); }
+.trigger[data-collapsed='true'] .dot { inset-inline-end: 3px; top: 7px; }
+.trigger:has(.dot) .label { padding-inline-end: 12px; }

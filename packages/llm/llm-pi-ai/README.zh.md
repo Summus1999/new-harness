@@ -25,6 +25,8 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
+Kimi 返回人民币或美元的可用余额、现金余额和代金券余额。GLM Coding Plan 显示各个 Token 限额中最低的剩余百分比。MiniMax 的 `sk-api-` 开头的密钥查询账户余额，Token Plan 密钥查询通用模型在不同时间窗口中最低的剩余百分比。Gemini、GPT 和 Claude 的 API 路由提供账单链接。自定义网关和涉及多个源的路由不会收到余额请求。
+
 当组合需要通过 pi-ai 的提供方目录、或通过 pi-ai 已安装目录未描述的网关路由模型请求时挂载本插件。`providers` 字典配置本条目自己的路由：每个键都是请求用 `GenerateOptions.provider` 选择的提供方路由名。需要添加路由而又不重写该字典的配置层，改为写一个[提供方条目](#add-a-route-from-another-composition-layer)。
 
 适配器接受 LLM 服务的[仅供请求使用的 user 输入](../llm/README.zh.md#use-this-package)，并可将其与持久历史混用。user 身份与来源不会进入 pi-ai 内容；assistant 回放元数据和工具调用关联仍由持久消息携带。

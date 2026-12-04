@@ -1,4 +1,5 @@
 - menu:
   - menuitem "设置"
+  - menuitem "API 余额"
   - menuitem "意见反馈"
   - menuitem "登录"

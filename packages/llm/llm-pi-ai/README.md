@@ -25,6 +25,8 @@ English | [中文](README.zh.md)
 <a id="use-this-package"></a>
 ## Use this package
 
+Kimi returns available funds, cash and vouchers in CNY or USD. GLM Coding Plan reports the lowest remaining token percentage across its limits. MiniMax API keys beginning with `sk-api-` query the account balance. Token Plan keys query the lowest reported remaining percentage for the general model. The Gemini, GPT and Claude API routes provide billing links. Mixed or custom origins never receive balance requests.
+
 Mount this plugin when a composition routes model requests through pi-ai's provider catalogs or through gateways that pi-ai's installed catalog does not describe. The `providers` dictionary configures the routes of the row itself: each key is the provider route name a request selects with `GenerateOptions.provider`. A composition layer that adds a route without restating that dictionary writes a [provider row](#add-a-route-from-another-composition-layer) instead.
 
 The adapter accepts the LLM service's [request-only user inputs](../llm/README.md#use-this-package) alongside durable history. User identity and attribution do not enter pi-ai content; assistant replay metadata and tool-call correlation remain attached to durable messages.

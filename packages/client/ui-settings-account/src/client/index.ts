@@ -19,6 +19,7 @@ import { authorizeUrlWithTheme } from './authorize-url.ts'
 import { BrowserLogin } from './browser-login.ts'
 import { AccountOnboarding } from './AccountOnboarding.tsx'
 import { AccountPlatformHost, type AccountPlatformHostInjected } from './AccountPlatformHost.tsx'
+import { createBalances, type BalanceInjected } from './balances.ts'
 import { AccountMenu } from './AccountMenu.tsx'
 import { AccountNotices } from './AccountNotices.tsx'
 import { createPlatformPages, type PlatformPages } from './platform-pages.ts'
@@ -54,7 +55,7 @@ declare module '@deepseek-ai/cordis' {
 
 /** Services required by account settings; `uiResponsive` owns the desktop introduction's `useMediaQuery` prop. */
 export const inject = [
-  'slots', 'locale', 'remote', 'remote.account', 'remote.session', 'theme', 'configForms', 'remoteAccess', 'uiResponsive',
+  'slots', 'locale', 'remote', 'remote.account', 'remote.llmBalance', 'remote.session', 'theme', 'configForms', 'remoteAccess', 'uiResponsive',
 ]
 /** Register account UI in Desktop and plain Web clients. @param ctx - client plugin context. */
 export function apply(ctx: Context): void {
@@ -76,6 +77,20 @@ export function apply(ctx: Context): void {
   /** @param locale - requested language. @returns client metadata with the current timezone. */
   const client = (locale: string) => accountClientMetadata(locale, process.env.DSH_CLIENT_VERSION)
   ctx.provide('accountUi', { getSnapshot: () => snapshot, clientMetadata: client })
+  const balances = createBalances(ctx, () => snapshot.view?.status === 'credential-stored'
+    ? client(ctx.locale.getSnapshot().active) : undefined)
+  ctx.effect(() => {
+    const disposers = [
+      ctx.remote.$on('credentials/reference-updated', balances.invalidate),
+      ctx.remote.$on('credentials/record-updated', balances.invalidate),
+      ctx.remote.$on('settings/document-updated', balances.invalidate),
+      ctx.remote.$on('llm/adapters-updated', balances.invalidate),
+      ctx.on('connection/reset', balances.invalidate),
+      ctx.on('account-ui/change', (_state, reset) => { if (reset) balances.invalidate() }),
+      ctx.on('account-ui/refresh', () => { balances.invalidate(); return Promise.resolve() }),
+    ]
+    return () => { balances.closeBalances(); for (const dispose of disposers) dispose() }
+  }, 'account: balance query lifetime')
   let revision = 0
   let refreshing: Promise<void> | undefined
   const refresh = (): Promise<void> => {
@@ -117,12 +132,17 @@ export function apply(ctx: Context): void {
         ctx.emit('account-ui/change', snapshot, true)
       },
     })
+    const stopChecks = ctx.remote.$on('api-session/status', (id, running) => {
+      if (!running) void balances.afterTurn(id)
+    })
     let accountGeneration = 0
     // Read across closures: the disposer ends this grant while the frame loop awaits.
     const grant = { ended: false }
     // Revocation clears shared account state before another access grant can start.
     yield () => {
       grant.ended = true
+      stopChecks()
+      balances.closeBalances()
       revision++
       refreshing = undefined
       avatar.reset()
@@ -321,7 +341,11 @@ export function apply(ctx: Context): void {
     }, AccountPlatformHost))
   }
   ctx.remoteAccess.whenAccess('account/watch', () => ctx.slots.inject('settings.launcher', () => ctx.slots.register({
-    name: 'settings.launcher', locale: 'settings.account', inject: () => operations,
+    name: 'settings.launcher', locale: 'settings.account', inject: (): AccountSectionInjected & BalanceInjected => ({
+      ...operations, hooks: { ...operations.hooks, balances: balances.state },
+      saveAlerts: balances.saveAlerts, openBalances: balances.openBalances, closeBalances: balances.closeBalances,
+      refreshBalances: balances.refreshBalances,
+    }),
   }, AccountMenu)))
   ctx.remoteAccess.whenAccess('account/watch', () => {
     const withdraw = ctx.reflect.provide('accountSignIn', { open: () => { void operations.start().catch((_shownInDialog: unknown) => {

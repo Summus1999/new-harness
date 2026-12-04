@@ -9,6 +9,8 @@ import type { PlatformBridge } from '../src/client/PlatformOverlay.tsx'
 import { createPlatformPages, type PlatformPages } from '../src/client/platform-pages.ts'
 import { AccountPlatformHost } from '../src/client/AccountPlatformHost.tsx'
 import { AccountSection, type AccountSectionInjected, type AccountSnapshot } from '../src/client/AccountSection.tsx'
+import { BalanceDialog } from '../src/client/BalanceDialog.tsx'
+import type { BalanceState } from '../src/client/balances.ts'
 import type { AccountMenuProps } from '../src/client/AccountMenu.tsx'
 import type { AccountNoticesProps } from '../src/client/AccountNotices.tsx'
 import type { AccountNotificationsOwnerProps } from '../src/client/account-ui.ts'
@@ -19,6 +21,11 @@ import type { AccountAvatarSnapshot } from '../src/client/account-avatar.ts'
 import { createDocumentPortal } from '@deepseek-ai/dsh-client-ui-renderer/src/client/document-portal.tsx'
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+
+const balanceProps: Pick<AccountMenuProps, 'useBalances' | 'openBalances' | 'closeBalances' | 'refreshBalances' | 'saveAlerts'> = {
+  useBalances: select => select({ phase: 'closed', rows: [] }),
+  saveAlerts: () => true, openBalances: () => {}, closeBalances: () => {}, refreshBalances: () => {},
+}
 
 /** One resolved theme snapshot per scheme; the slot's theme hook serves these in the application. */
 const themeOf = (colorScheme: 'light' | 'dark'): ThemeSnapshot => ({
@@ -98,7 +105,7 @@ function SharedPlatformHost({ Globals, pages, platform, copy, refreshAccount }: 
  */
 async function accountMenu(operations: AccountSectionInjected, snapshot: () => AccountSnapshot, settingsOpen: boolean) {
   const { AccountMenu } = await import('../src/client/AccountMenu.tsx')
-  return <AccountMenu {...({} as GlobalStandardProps)} {...operations}
+  return <AccountMenu {...balanceProps} {...({} as GlobalStandardProps)} {...operations}
     settingsOpen={settingsOpen} useAccount={selector => selector(snapshot())} wide
     useTheme={selector => selector(themeOf('light'))}
     openOnboarding={() => {}} openSettings={() => {}} t={key => en[key as AccountKey]} />
@@ -131,13 +138,13 @@ it.each([en, zh].flatMap(copy => ([false, true, 'unknown'] as const).map(running
   const operations = mount({ status: 'credential-stored', attempt: null }, copy)
   cleanup()
   const { AccountMenu } = await import('../src/client/AccountMenu.tsx')
-  render(<AccountMenu {...({} as GlobalStandardProps)} {...operations} settingsOpen={false} signOut={signOut}
+  render(<AccountMenu {...balanceProps} {...({} as GlobalStandardProps)} {...operations} settingsOpen={false} signOut={signOut}
     hasRunningAccountTasks={async () => { if (running === 'unknown') throw new Error('offline'); return running }}
     useAccount={selector => selector(operations.hooks.account.getSnapshot())}
     useTheme={selector => selector(themeOf('light'))} wide openOnboarding={() => {}} openSettings={openSettings}
     t={key => key in copy ? copy[key as AccountKey] : key} />)
   fireEvent.click(screen.getByRole('button', { name: copy.menu }))
-  expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual([copy.settings, copy.contactUs, copy.signOut])
+  expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual([copy.settings, copy.apiBalances, copy.contactUs, copy.signOut])
   await expect(`${screen.getByRole('menu').textContent}\n`).toMatchFileSnapshot(`./expected/menu-${copy === en ? 'en' : 'zh'}.txt`)
   fireEvent.click(screen.getByRole('menuitem', { name: copy.settings }))
   expect(openSettings).toHaveBeenCalledOnce()
@@ -159,6 +166,7 @@ it.each([en, zh])('updates the Settings menu keycaps and accessible combination 
   cleanup()
   const { AccountMenu } = await import('../src/client/AccountMenu.tsx')
   const props: AccountMenuProps = {
+    ...balanceProps,
     ...({} as GlobalStandardProps), ...operations, wide: true, settingsOpen: false,
     useAccount: selector => selector(operations.hooks.account.getSnapshot()),
     useTheme: selector => selector(themeOf('light')),
@@ -187,7 +195,7 @@ it.each([en, zh])('offers settings, contact and sign-in from the signed-out acco
   const openSettings = vi.fn()
   const operations = operationsOf({ status: 'signed-out', attempt: null })
   const { AccountMenu } = await import('../src/client/AccountMenu.tsx')
-  render(<AccountMenu {...({} as GlobalStandardProps)} {...operations} settingsOpen={false}
+  render(<AccountMenu {...balanceProps} {...({} as GlobalStandardProps)} {...operations} settingsOpen={false}
     useAccount={selector => selector(operations.hooks.account.getSnapshot())}
     useTheme={selector => selector(themeOf('light'))} wide openOnboarding={() => {}} openSettings={openSettings}
     t={key => key in copy ? copy[key as AccountKey] : key} />)
@@ -195,7 +203,7 @@ it.each([en, zh])('offers settings, contact and sign-in from the signed-out acco
   expect(trigger.textContent).toBe(copy.more)
   expect(trigger.querySelector('svg')).not.toBeNull()
   fireEvent.click(trigger)
-  expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual([copy.settings, copy.contactUs, copy.signIn])
+  expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual([copy.settings, copy.apiBalances, copy.contactUs, copy.signIn])
   await expect(`${screen.getByRole('menu').textContent}\n`).toMatchFileSnapshot(`./expected/menu-signed-out-${copy === en ? 'en' : 'zh'}.txt`)
   fireEvent.click(screen.getByRole('menuitem', { name: copy.settings }))
   expect(openSettings).toHaveBeenCalledOnce()
@@ -208,6 +216,7 @@ it.each([true, false])('keeps the account inset local through sign-in changes wi
   const { AccountMenu } = await import('../src/client/AccountMenu.tsx')
   let operations = operationsOf({ status: 'signed-out', attempt: null })
   const props: AccountMenuProps = {
+    ...balanceProps,
     ...({} as GlobalStandardProps), ...operations, wide, settingsOpen: false,
     useAccount: selector => selector(operations.hooks.account.getSnapshot()),
     useTheme: selector => selector(themeOf('light')),
@@ -239,7 +248,7 @@ it('reports a failed start in the login dialog, not as a sidebar alert', async (
     snapshot = { ...snapshot, loginVisible: true, loginFailed: true }
     return Promise.reject(new Error('account start failed'))
   })
-  const view = render(<AccountMenu {...({} as GlobalStandardProps)} {...operations} settingsOpen={false}
+  const view = render(<AccountMenu {...balanceProps} {...({} as GlobalStandardProps)} {...operations} settingsOpen={false}
     start={start}
     useAccount={selector => selector(snapshot)} useTheme={selector => selector(themeOf('light'))}
     wide openOnboarding={() => {}} openSettings={() => {}}
@@ -248,7 +257,7 @@ it('reports a failed start in the login dialog, not as a sidebar alert', async (
   await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: en.signIn })) })
   expect(start).toHaveBeenCalledOnce()
   expect(screen.queryByRole('alert')).toBeNull()
-  view.rerender(<AccountMenu {...({} as GlobalStandardProps)} {...operations} settingsOpen={false}
+  view.rerender(<AccountMenu {...balanceProps} {...({} as GlobalStandardProps)} {...operations} settingsOpen={false}
     start={start}
     useAccount={selector => selector(snapshot)} useTheme={selector => selector(themeOf('light'))}
     wide openOnboarding={() => {}} openSettings={() => {}}
@@ -265,7 +274,7 @@ it('keeps the confirmation dialog open after a failed sign-out', async () => {
   cleanup()
   const { AccountMenu } = await import('../src/client/AccountMenu.tsx')
   const signOut = vi.fn((): Promise<void> => Promise.reject(new Error('account sign-out failed')))
-  render(<AccountMenu {...({} as GlobalStandardProps)} {...operations} settingsOpen={false}
+  render(<AccountMenu {...balanceProps} {...({} as GlobalStandardProps)} {...operations} settingsOpen={false}
     signOut={signOut}
     useAccount={selector => selector(operations.hooks.account.getSnapshot())}
     useTheme={selector => selector(themeOf('light'))} wide
@@ -428,7 +437,7 @@ it.each([
   })
   cleanup()
   const { AccountMenu } = await import('../src/client/AccountMenu.tsx')
-  render(<AccountMenu {...({} as GlobalStandardProps)} {...operations} settingsOpen={false}
+  render(<AccountMenu {...balanceProps} {...({} as GlobalStandardProps)} {...operations} settingsOpen={false}
     useAccount={selector => selector(operations.hooks.account.getSnapshot())}
     useTheme={selector => selector(themeOf('light'))}
     wide openSettings={() => {}} openOnboarding={() => {}} t={key => en[key as AccountKey]} />)
@@ -441,7 +450,7 @@ it('shows the same shared picture outcome in settings and the sidebar', async ()
     profile: { status: 'ready', value: { id: null, name: 'User', contact: null, avatarUrl: 'https://example.test/avatar.png' } },
   }, undefined, avatar)
   const { AccountMenu } = await import('../src/client/AccountMenu.tsx')
-  render(<AccountMenu {...({} as GlobalStandardProps)} {...operations} settingsOpen={false}
+  render(<AccountMenu {...balanceProps} {...({} as GlobalStandardProps)} {...operations} settingsOpen={false}
     useAccount={selector => selector(operations.hooks.account.getSnapshot())}
     useTheme={selector => selector(themeOf('light'))}
     wide openSettings={() => {}} openOnboarding={() => {}} t={key => en[key as AccountKey]} />)
@@ -512,7 +521,7 @@ it.each([en, zh])('shows a localized toast when the account credential expires',
   const { AccountMenu } = await import('../src/client/AccountMenu.tsx')
   let expire: (() => void) | undefined
   const unsubscribe = vi.fn()
-  const element = <AccountMenu {...({} as GlobalStandardProps)} {...operations}
+  const element = <AccountMenu {...balanceProps} {...({} as GlobalStandardProps)} {...operations}
     settingsOpen={false} subscribeSessionExpired={(listener) => { expire = listener; return unsubscribe }}
     useAccount={selector => selector(operations.hooks.account.getSnapshot())}
     useTheme={selector => selector(themeOf('light'))} wide openOnboarding={() => {}} openSettings={() => {}}
@@ -611,7 +620,7 @@ it('dismisses a collapsed menu and hands its login dialog to the API-key onboard
   const { AccountMenu } = await import('../src/client/AccountMenu.tsx')
   const openOnboarding = vi.fn()
   let snapshot = operations.hooks.account.getSnapshot()
-  const props = { ...({} as GlobalStandardProps), ...operations, wide: false, settingsOpen: false,
+  const props = { ...balanceProps, ...({} as GlobalStandardProps), ...operations, wide: false, settingsOpen: false,
     openSettings: vi.fn(), openOnboarding,
     useAccount: <T,>(select: (value: AccountSnapshot) => T) => select(snapshot),
     useTheme: <T,>(select: (value: ThemeSnapshot) => T) => select(themeOf('light')),
@@ -700,7 +709,7 @@ it.each([en, zh])('shows live model sign-in guidance without replaying it after 
   const unsubscribe = vi.fn(() => { listener = undefined })
   operations.subscribeModelSignInRequired = (next) => { listener = next; return unsubscribe }
   const { AccountMenu } = await import('../src/client/AccountMenu.tsx')
-  const element = <AccountMenu {...({} as GlobalStandardProps)} {...operations}
+  const element = <AccountMenu {...balanceProps} {...({} as GlobalStandardProps)} {...operations}
     settingsOpen={false}
     useAccount={selector => selector(operations.hooks.account.getSnapshot())}
     useTheme={selector => selector(themeOf('light'))} wide openOnboarding={() => {}} openSettings={() => {}}
@@ -761,4 +770,187 @@ it('keeps the notification slot inactive while signed out', async () => {
     useAccount={selector => selector(operations.hooks.account.getSnapshot())}
     useTheme={selector => selector(themeOf('light'))} openSettings={() => {}} />)
   expect(owners.at(-1)?.active).toBe(false)
+})
+
+it('keeps account wallets, funding sources and plan quotas distinct in the balance dialog', () => {
+  const base = { loading: false, current: false }
+  const state: BalanceState = { phase: 'ready', rows: [
+    { ...base, id: 'deepseek-account', name: 'Account', current: true, result: {
+      status: 'account', paid: [{ currency: 'CNY', balance: '4' }], granted: [{ currency: 'USD', balance: '2' }],
+    } },
+    { ...base, id: 'deepseek-official', name: 'DeepSeek API', result: { status: 'wallet', wallets: [
+      { currency: 'CNY', available: '0.005', granted: '0.001', paid: '0.004' },
+      { currency: 'USD', available: '13', granted: '3', paid: '10' },
+    ] } },
+    { ...base, id: 'zai', name: 'GLM', result: { status: 'plan', remaining: 9 } },
+    { ...base, id: 'custom', name: 'Custom', result: { status: 'unsupported' } },
+    { ...base, id: 'missing', name: 'Hidden', result: { status: 'missing' } },
+  ] }
+  render(<BalanceDialog saveAlerts={() => true} state={state} t={key => zh[key]} close={vi.fn()} refresh={vi.fn()} configure={vi.fn()} />)
+  expect(screen.getByText(zh.currentRoute)).toBeDefined()
+  expect(screen.getByText(zh.planRemaining)).toBeDefined()
+  expect(screen.getByText(zh.lowQuota)).toBeDefined()
+  expect(screen.getByText(zh.notSupported)).toBeDefined()
+  expect(screen.queryByText('Hidden')).toBeNull()
+  expect(screen.getByText('<¥0.01 / $13.00')).toBeDefined()
+  fireEvent.click(screen.getByText(zh.balanceAccount))
+  expect(screen.getByText('$2.00')).toBeDefined()
+  fireEvent.click(screen.getByText('DeepSeek API'))
+  expect(screen.getByText('$10.00')).toBeDefined()
+  expect(screen.getByText('$3.00')).toBeDefined()
+})
+
+it('offers setup for absent keys and auth failures, and retries only the affected route on timeout', () => {
+  const configure = vi.fn()
+  const refresh = vi.fn()
+  const dialog = (state: BalanceState) =>
+    <BalanceDialog saveAlerts={() => true} state={state} t={key => en[key]} close={vi.fn()} refresh={refresh} configure={configure} />
+  const { rerender } = render(dialog({ phase: 'loading', rows: [] }))
+  expect(screen.getByText(en.loading)).toBeDefined()
+  rerender(dialog({ phase: 'failed', rows: [] }))
+  fireEvent.click(screen.getByText(en.platformRetry))
+  expect(refresh).toHaveBeenCalledWith()
+  rerender(dialog({ phase: 'ready', rows: [] }))
+  fireEvent.click(screen.getByText(en.setupModels))
+  const base = { loading: false, current: false }
+  rerender(dialog({ phase: 'ready', rows: [
+    { ...base, id: 'a', name: 'First', error: 'auth' },
+    { ...base, id: 'b', name: 'Second', error: 'timeout' },
+  ] }))
+  fireEvent.click(screen.getByText(en.setupModels))
+  expect(configure).toHaveBeenCalledTimes(2)
+  fireEvent.click(screen.getByText(en.platformRetry))
+  expect(refresh).toHaveBeenLastCalledWith('b')
+})
+
+it('shows wallet details, a billing link and the last successful plan quota during a partial refresh', () => {
+  const refresh = vi.fn()
+  const base = { loading: false, current: false, updated: 1 }
+  const state: BalanceState = { phase: 'ready', rows: [
+    { ...base, id: 'deepseek-account', name: 'Account', result: {
+      status: 'account', paid: [], granted: [{ currency: 'USD', balance: '5' }],
+    } },
+    { ...base, id: 'moonshotai-cn', name: 'Kimi', result: { status: 'wallet', wallets: [
+      { currency: 'CNY', available: '4', paid: '3', granted: '1' }, { currency: 'USD', available: '7' },
+    ] } },
+    { ...base, id: 'zai', name: 'GLM', error: 'failed', result: { status: 'plan', remaining: 12 } },
+    { ...base, id: 'openai', name: 'OpenAI', result: { status: 'billing', console: 'openai' } },
+    { ...base, id: 'loading', name: 'Pending', loading: true },
+  ] }
+  const dialog = () => <BalanceDialog saveAlerts={() => true} state={state} t={key => zh[key]}
+    close={vi.fn()} refresh={refresh} configure={vi.fn()} />
+  const { rerender } = render(dialog())
+  expect(screen.getByText('$5.00')).toBeDefined()
+  expect(screen.getByText('12%')).toBeDefined()
+  expect(screen.getByText(/上次更新/)).toBeDefined()
+  expect(screen.getByText(zh.loading)).toBeDefined()
+  expect(screen.getByRole('link', { name: zh.checkBill }).getAttribute('href')).toContain('platform.openai.com')
+  fireEvent.click(screen.getByText('Kimi'))
+  expect(screen.getByText(zh.voucherBalance)).toBeDefined()
+  expect(screen.getByText(zh.cashBalance)).toBeDefined()
+  state.rows.pop()
+  delete state.rows[2]!.error
+  rerender(dialog())
+  expect(screen.getByText('12%')).toBeDefined()
+  fireEvent.click(screen.getByText(zh.refreshAll))
+  expect(refresh).toHaveBeenCalledWith()
+})
+
+it('opens balances from the account menu and goes to model settings from the empty state', async () => {
+  const { AccountMenu } = await import('../src/client/AccountMenu.tsx')
+  const operations = operationsOf({ status: 'signed-out', attempt: null })
+  const openBalances = vi.fn()
+  const closeBalances = vi.fn()
+  const openSettings = vi.fn()
+  const menu = (phase: BalanceState['phase']) =>
+    <AccountMenu {...({} as GlobalStandardProps)} {...operations} {...balanceProps} settingsOpen={false}
+      useAccount={select => select(operations.hooks.account.getSnapshot())}
+      useBalances={select => select({ phase, rows: [] })} openBalances={openBalances} closeBalances={closeBalances}
+      useTheme={select => select(themeOf('light'))} wide openOnboarding={() => {}} openSettings={openSettings}
+      t={key => en[key as AccountKey]} />
+  const { rerender } = render(menu('closed'))
+  fireEvent.click(screen.getByRole('button', { name: en.menu }))
+  fireEvent.click(screen.getByRole('menuitem', { name: en.apiBalances }))
+  expect(openBalances).toHaveBeenCalledOnce()
+  expect(screen.queryByRole('menu')).toBeNull()
+  rerender(menu('ready'))
+  fireEvent.click(screen.getByText(en.setupModels))
+  expect(closeBalances).toHaveBeenCalledOnce()
+  expect(openSettings).toHaveBeenCalledWith('models')
+})
+
+it('edits independent currency and plan thresholds, validates input and reports storage failures', () => {
+  const save = vi.fn().mockReturnValueOnce(false).mockReturnValue(true)
+  const state: BalanceState = { phase: 'ready', rows: [
+    { id: 'deepseek-account', name: 'Account', loading: false, current: true, result: { status: 'account', paid: [
+      { currency: 'CNY', balance: '10' }, { currency: 'USD', balance: '1.99' },
+    ], granted: [] } },
+    { id: 'zai', name: 'GLM', loading: false, current: false, result: { status: 'plan', remaining: 10 } },
+  ] }
+  render(<BalanceDialog saveAlerts={save} state={state} t={key => zh[key]} close={vi.fn()} refresh={vi.fn()} configure={vi.fn()} />)
+  expect(screen.getAllByText(zh.lowBalance)).toHaveLength(1)
+  fireEvent.click(screen.getByText(zh.alertsTitle))
+  const quota = screen.getByRole('textbox', { name: 'GLM %' })
+  const change = (value: string) => { fireEvent.change(quota, { target: { value } }) }
+  change('100.01')
+  expect(screen.getByRole('alert').textContent).toBe(zh.alertsInvalid)
+  expect(screen.getByText(zh.alertsSave).hasAttribute('disabled')).toBe(true)
+  fireEvent.submit(quota.closest('form')!)
+  expect(save).not.toHaveBeenCalled()
+  change('5,25')
+  fireEvent.change(screen.getByRole('textbox', { name: 'DeepSeek 账号 USD' }), { target: { value: '0' } })
+  fireEvent.click(screen.getByText(zh.alertsSave))
+  expect(screen.getByRole('alert').textContent).toBe(zh.alertsFailed)
+  fireEvent.click(screen.getByText(zh.alertsSave))
+  expect(save).toHaveBeenLastCalledWith({ enabled: true, thresholds: {
+    'deepseek-account/CNY': '10', 'deepseek-account/USD': '0', 'zai/%': '5.25',
+  } })
+  fireEvent.click(screen.getByText(zh.alertsTitle))
+  fireEvent.click(screen.getByRole('switch'))
+  expect(screen.queryByRole('textbox')).toBeNull()
+  fireEvent.click(screen.getByText(zh.alertsSave))
+  expect(save).toHaveBeenLastCalledWith({ enabled: false, thresholds: {} })
+})
+
+it('shows a low balance toast once per drop and never treats a failed reading as a new low', async () => {
+  const { AccountMenu } = await import('../src/client/AccountMenu.tsx')
+  const operations = operationsOf({ status: 'signed-out', attempt: null })
+  const openBalances = vi.fn()
+  const menu = (remaining: number, failed = false, account = false) =>
+    <AccountMenu {...({} as GlobalStandardProps)} {...operations} {...balanceProps} settingsOpen={false}
+      useAccount={select => select(operations.hooks.account.getSnapshot())} openBalances={openBalances}
+      useBalances={select => select({ phase: 'closed', rows: [{
+        id: account ? 'deepseek-account' : 'zai', name: 'GLM', current: true, loading: false,
+        result: account ? { status: 'account', paid: [{ currency: 'USD', balance: '0.50' }], granted: [] } : { status: 'plan', remaining },
+        ...failed ? { error: 'failed' as const } : {},
+      }] })}
+      useTheme={select => select(themeOf('light'))} wide openOnboarding={() => {}} openSettings={() => {}}
+      t={key => en[key as AccountKey]} />
+  vi.useFakeTimers()
+  onTestFinished(() => { vi.useRealTimers() })
+  const { rerender } = render(menu(30))
+  rerender(menu(3, true))
+  expect(screen.queryByRole('alert')).toBeNull()
+  rerender(menu(3))
+  expect(screen.getByRole('alert').textContent).toContain('GLM')
+  fireEvent.click(screen.getByText(en.apiBalances))
+  expect(openBalances).toHaveBeenCalledOnce()
+  await act(async () => { await vi.advanceTimersByTimeAsync(4000) })
+  rerender(menu(1))
+  expect(screen.queryByRole('alert')).toBeNull()
+  rerender(menu(20))
+  rerender(menu(0))
+  expect(screen.getByRole('alert').textContent).toContain(en.lowQuota)
+  rerender(menu(0, false, true))
+  expect(screen.getByRole('alert').textContent).toContain(en.balanceAccount)
+})
+
+it('shows why billing links have no thresholds and allows cancelling without a write', () => {
+  const save = vi.fn()
+  const state: BalanceState = { phase: 'ready', alerts: { enabled: false, thresholds: {} }, rows: [] }
+  render(<BalanceDialog saveAlerts={save} state={state} t={key => en[key]} close={vi.fn()} refresh={vi.fn()} configure={vi.fn()} />)
+  fireEvent.click(screen.getByText(en.alertsOff))
+  expect(screen.getByText(en.alertsUnavailable)).toBeDefined()
+  fireEvent.click(screen.getByText(en.cancel))
+  expect(save).not.toHaveBeenCalled()
 })

@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, expect, onTestFinished, vi } from 'vitest'
 import { ok } from '@deepseek-ai/dsh-remote-mock'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
+import { SlotTestRuntime } from '@deepseek-ai/dsh-client-test-runtime'
 import { createClientTest, type TestClient, webApp } from '@deepseek-ai/dsh-client-test-runtime/src/assembly/index.ts'
 import type {
   AccountDetails, AccountUserId, AccountView, SignInAttemptId,
@@ -15,6 +16,9 @@ import { Config as OnboardingConfig } from '../src/index.ts'
 import { ChatSettingsSchema as ChatConfig } from '../../ui-chat/src/chat-settings.ts'
 import { DeveloperToolsSettingsSchema as SettingsConfig } from '../../ui-settings/src/developer-tools-settings.ts'
 import type { DesktopOnboardingInjected } from '../src/client/DesktopOnboardingEntry.tsx'
+import { SESSION_FORMAT_VERSION, type SessionId } from '@deepseek-ai/dsh-session/types'
+import { balanceLevels, initialAlerts, readAlerts, validThreshold } from '../src/client/balance-alerts.ts'
+import { createBalances, type BalanceInjected } from '../src/client/balances.ts'
 import type { AccountSectionInjected } from '../src/client/AccountSection.tsx'
 import { CONTACT_CONFIG_GLOBAL } from '../src/contact-config.ts'
 import { AccountPlatformHost } from '../src/client/AccountPlatformHost.tsx'
@@ -111,7 +115,9 @@ it('shares account actions across seats, publishes dialog ownership, and opens c
   vi.stubGlobal('dshDesktop', {})
   const c = await start()
   const actions = operations(c)
-  expect(c.ctx.slots.entries('settings.models.sign-in')[0]!.inject!()).toBe(actions)
+  const signIn = injectedOf(c.ctx.slots.entries('settings.models.sign-in')[0]!) as AccountSectionInjected
+  expect(signIn.hooks.account).toBe(actions.hooks.account)
+  expect(signIn.start).toBe(actions.start)
   // The account UI reads the theme through the global `useTheme` standard prop, not an injected source.
   expect(actions.hooks).not.toHaveProperty('theme')
   await actions.refreshAccount()
@@ -133,7 +139,7 @@ it('shares account actions across seats, publishes dialog ownership, and opens c
   c.mock.streams.push('account/watch', { type: 'snapshot', state: stored })
   await vi.waitFor(() => { expect(actions.hooks.account.getSnapshot().details?.profile).toEqual(profile) })
   const entry = c.ctx.slots.entries('settings.section').find(entry => entry.options.id === 'account')!
-  expect(entry.inject!()).toBe(actions)
+  expect(entry.inject!()).toBe(signIn)
   expect(resolveSlotLabel(entry.options.label)).toBe('Account')
   actions.contactUs()
   const support = new URL(String(open.mock.calls.at(-1)![0]))
@@ -683,4 +689,165 @@ it('ignores a delayed iterator rejection after the account plugin has unloaded',
   failed.reject(new Error('late stream rejection'))
   await c.flush()
   expect(actions.hooks.account.getSnapshot()).toMatchObject({ view: undefined, failed: false })
+})
+
+it('clears account funds on sign-out and ignores a late balance after the panel closes', async ({ start }) => {
+  const c = await start()
+  const panel = injectedOf(c.ctx.slots.entries('settings.launcher')[0]!) as BalanceInjected
+  const rows = () => panel.hooks.balances.getSnapshot().rows
+  const remote = c.mock.remote
+  const paid = [{ currency: 'CNY', balance: '12' }] as const
+  const granted = [{ currency: 'USD', balance: '3' }] as const
+  remote.account.getProfile.mockResolvedValue(ok(profile))
+  remote.account.getBalance.mockResolvedValue(ok({ status: 'ready', value: paid, bonusWallets: granted }))
+  remote.llmBalance.list.mockResolvedValue(ok({ maxAgeMs: 60000, concurrency: 1, providers: [
+    { id: 'deepseek-account', name: 'Account' }, { id: 'zai', name: 'GLM' },
+  ] }))
+  remote.llmBalance.get.mockResolvedValue(ok({ status: 'plan', remaining: 20 }))
+  c.mock.streams.push('account/watch', { type: 'snapshot', state: stored })
+  await vi.waitFor(() => { expect(operations(c).hooks.account.getSnapshot().details?.profile).toEqual(profile) })
+  expect(remote.llmBalance.list).not.toHaveBeenCalled()
+  panel.openBalances()
+  await vi.waitFor(() => { expect(rows().map(row => row.result)).toEqual([
+    { status: 'account', paid, granted }, { status: 'plan', remaining: 20 },
+  ]) })
+  c.mock.streams.push('account/watch', { type: 'credentials-changed', state: view })
+  await vi.waitFor(() => { expect(rows().map(row => row.id)).toEqual(['zai']) })
+  const pending = Promise.withResolvers<Awaited<ReturnType<typeof remote.llmBalance.get>>>()
+  remote.llmBalance.get.mockReturnValueOnce(pending.promise)
+  panel.refreshBalances()
+  await vi.waitFor(() => { expect(rows()[0]?.loading).toBe(true) })
+  panel.closeBalances()
+  pending.resolve(ok({ status: 'plan', remaining: 5 }))
+  await pending.promise
+  expect(panel.hooks.balances.getSnapshot()).toMatchObject({ phase: 'closed', rows: [{ result: { status: 'plan', remaining: 20 } }] })
+  panel.openBalances()
+  await vi.waitFor(() => { expect(panel.hooks.balances.getSnapshot().phase).toBe('ready') })
+  expect(rows().map(row => row.result)).toEqual([{ status: 'plan', remaining: 20 }])
+}, 60_000)
+
+it('prioritizes the active provider, keeps stale amounts on timeout and drops them on authorization failure', async ({ start, mock }) => {
+  const id = 'balances-session' as SessionId
+  mock.remote.commands.list.mockResolvedValue(ok([]))
+  mock.remote.skills.list.mockResolvedValue(ok({ skills: [] }))
+  mock.remote.session.list.mockResolvedValue(ok({ items: ['background' as SessionId, id].map(sessionId => ({
+    sessionId, updatedAt: 1, running: false, blank: false, agentAvailable: true,
+  })) }))
+  mock.stream('session/follow', (_request, stream) => {
+    stream.push({
+      type: 'snapshot', header: { version: SESSION_FORMAT_VERSION, id, createdAt: 1, isSeeded: false },
+      cursor: -1, records: [], hasMore: false, projections: { asOfSeq: -1, values: {} }, assistantStream: { revision: 0 },
+    })
+  })
+  const c = await start()
+  await c.ctx.sessions.refresh()
+  using reference = c.ctx.sessions.retain(id, { source: 'mainView', facets: { conversation: true } })
+  await reference.ready
+  const store = c.ctx.modelDirectories.directoryFor(id).store
+  store.set({ ...store.getSnapshot(), current: { provider: 'minimax', model: 'test' } })
+  const remote = mock.remote.llmBalance
+  remote.list.mockResolvedValue(ok({ maxAgeMs: 0, concurrency: 1, providers: [{ id: 'moonshotai', name: 'A' }, { id: 'minimax', name: 'B' }] }))
+  const reading = { status: 'plan', remaining: 2 } as const
+  remote.get.mockResolvedValueOnce(ok(reading)).mockRejectedValueOnce(new Error('transport'))
+  const panel = injectedOf(c.ctx.slots.entries('settings.launcher')[0]!) as BalanceInjected
+  const rows = () => panel.hooks.balances.getSnapshot().rows
+  panel.openBalances()
+  await vi.waitFor(() => { expect(rows()).toMatchObject([{ id: 'minimax', current: true, result: reading }, { id: 'moonshotai', error: 'failed' }]) })
+  const previous = rows()[0]!.updated
+  remote.get.mockResolvedValueOnce(ok({ status: 'timeout' }))
+  panel.refreshBalances('minimax')
+  await vi.waitFor(() => { expect(rows()[0]).toMatchObject({ error: 'timeout', result: reading, updated: previous }) })
+  remote.get.mockResolvedValueOnce(ok({ status: 'auth' }))
+  panel.refreshBalances('minimax')
+  await vi.waitFor(() => { expect(rows()[0]?.error).toBe('auth') })
+  expect(rows()[0]?.result).toBeUndefined()
+  expect(remote.get.mock.calls.map(args => args[0])).toEqual(['minimax', 'moonshotai', 'minimax', 'minimax'])
+  panel.closeBalances()
+  const emit = async (sessionId: string, running: boolean) => {
+    mock.streams.push('$events', { type: 'emit', event: 'api-session/status', args: [sessionId, running] })
+    await mock.streams.drained('$events')
+    await c.flush()
+  }
+  remote.list.mockResolvedValueOnce({ ok: false, error: new RemoteError('gateway/internal', 'offline', {}) })
+  await emit(id, false)
+  expect(panel.hooks.balances.getSnapshot().phase).toBe('closed')
+  await emit(id, true)
+  await emit('background', false)
+  expect(remote.get).toHaveBeenCalledTimes(4)
+  remote.list.mockResolvedValue(ok({ maxAgeMs: 60000, concurrency: 1, providers: [
+    { id: 'openrouter', name: 'Excluded' }, { id: 'minimax', name: 'minimax' }, { id: 'moonshotai', name: 'Kimi' },
+  ] }))
+  remote.get.mockResolvedValueOnce(ok(reading))
+  await emit(id, false)
+  await vi.waitFor(() => { expect(rows()[0]).toMatchObject({ name: 'MiniMax', result: reading }) })
+  expect(panel.hooks.balances.getSnapshot().phase).toBe('closed')
+  await emit(id, false)
+  expect(remote.get).toHaveBeenCalledTimes(5)
+  expect(rows().map(row => row.id)).toEqual(['minimax'])
+  const local = new Map<string, string>()
+  vi.stubGlobal('localStorage', { setItem: (key: string, value: string) => local.set(key, value), getItem: (key: string) => local.get(key) })
+  expect(panel.saveAlerts({ enabled: false, thresholds: { 'minimax/%': '5.25' } })).toBe(true)
+  expect(readAlerts()).toEqual({ enabled: false, thresholds: { 'minimax/%': '5.25' } })
+  const calls = remote.list.mock.calls.length
+  await emit(id, false)
+  expect(remote.list).toHaveBeenCalledTimes(calls)
+  vi.stubGlobal('localStorage', { setItem: () => { throw new Error('full') } })
+  expect(panel.saveAlerts(initialAlerts())).toBe(false)
+  expect(panel.hooks.balances.getSnapshot().alerts?.enabled).toBe(false)
+}, 60_000)
+
+it('isolates directory errors and discards completed directory calls after closing', async () => {
+  const c = await SlotTestRuntime.create()
+  onTestFinished(() => c.dispose())
+  const list = vi.fn<typeof c.ctx.remote.llmBalance.list>()
+  const getBalance = vi.fn<typeof c.ctx.remote.account.getBalance>()
+  c.remote.provideNamespaces({ llmBalance: { list }, account: { getBalance } })
+  const metadata = { version: 'test', locale: 'en', timezoneOffsetSeconds: 0 }
+  const account = vi.fn<() => typeof metadata | undefined>(() => metadata)
+  const panel = createBalances(c.ctx, account)
+  const directory = { maxAgeMs: 0, concurrency: 1, providers: [{ id: 'deepseek-account', name: 'Account' }] }
+  list.mockResolvedValue(ok(directory))
+  for (const rejected of [false, true]) {
+    if (rejected) list.mockRejectedValueOnce(new Error('connection lost'))
+    else list.mockResolvedValueOnce({ ok: false, error: new RemoteError('gateway/internal', 'offline', {}) })
+    panel.openBalances()
+    await vi.waitFor(() => { expect(panel.state.getSnapshot().phase).toBe('failed') })
+  }
+  panel.openBalances()
+  panel.closeBalances()
+  list.mockRejectedValueOnce(new Error('disconnected'))
+  panel.openBalances()
+  panel.closeBalances()
+  await c.flush()
+  expect(panel.state.getSnapshot()).toMatchObject({ phase: 'closed', rows: [] })
+  expect(account).not.toHaveBeenCalled()
+  account.mockReturnValueOnce(metadata).mockReturnValueOnce(undefined)
+  panel.openBalances()
+  await vi.waitFor(() => { expect(panel.state.getSnapshot().rows[0]?.result).toEqual({ status: 'missing' }) })
+  expect(getBalance).not.toHaveBeenCalled()
+  getBalance.mockRejectedValueOnce(new Error('interrupted'))
+  panel.refreshBalances()
+  await vi.waitFor(() => { expect(panel.state.getSnapshot().rows[0]?.error).toBe('failed') })
+  expect(panel.state.getSnapshot().rows[0]?.result).toBeUndefined()
+  getBalance.mockResolvedValueOnce(ok({ status: 'ready', value: [], bonusWallets: [] }))
+  panel.invalidate()
+  await vi.waitFor(() => { expect(panel.state.getSnapshot().rows[0]?.error).toBe('failed') })
+  panel.closeBalances()
+}, 60_000)
+
+it('validates saved preferences and compares each raw amount before rounding', () => {
+  vi.stubGlobal('localStorage', { getItem: () => '{' })
+  expect(readAlerts()).toEqual(initialAlerts())
+  vi.stubGlobal('localStorage', { getItem: () => JSON.stringify({ enabled: true, thresholds: {
+    'minimax/USD': '2,75', 'minimax/CNY': '-1', 'zai/%': '150', 'other/foo': '2', 'deepseek-official/CNY': '0',
+  } }) })
+  const alerts = readAlerts()
+  expect(alerts.thresholds).toEqual({ 'minimax/USD': '2.75', 'deepseek-official/CNY': '0' })
+  for (const value of ['-1', 'Infinity', '1e6', '', '0.001']) expect(validThreshold(value, 'USD')).toBe(false)
+  const result = { status: 'wallet', wallets: [{ currency: 'USD', available: '2.749' }] } as const
+  const row = { id: 'minimax', name: 'MiniMax', current: false, loading: false, result: { ...result, wallets: [...result.wallets] } }
+  expect(balanceLevels(row, alerts)[0]?.low).toBe(true)
+  expect(balanceLevels({ ...row, loading: true }, alerts)[0]?.low).toBe(false)
+  expect(balanceLevels(row, { ...alerts, enabled: false })[0]?.low).toBe(false)
+  expect(balanceLevels(row, { ...alerts, thresholds: { 'minimax/USD': '0' } })[0]?.low).toBe(false)
 })
