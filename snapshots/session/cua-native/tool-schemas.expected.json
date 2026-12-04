@@ -862,6 +862,49 @@
                         "minimum": 0,
                         "maximum": 9007199254740991
                       },
+                      "zoom": {
+                        "type": "object",
+                        "properties": {
+                          "source": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "Attachment id of the latest full screenshot of this window."
+                          },
+                          "x": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "y": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "width": {
+                            "type": "integer",
+                            "exclusiveMinimum": 0,
+                            "maximum": 4294967295
+                          },
+                          "height": {
+                            "type": "integer",
+                            "exclusiveMinimum": 0,
+                            "maximum": 4294967295
+                          },
+                          "scale": {
+                            "type": "number",
+                            "minimum": 1
+                          }
+                        },
+                        "required": [
+                          "source",
+                          "x",
+                          "y",
+                          "width",
+                          "height",
+                          "scale"
+                        ],
+                        "additionalProperties": false
+                      },
                       "useSystemInput": {
                         "description": "True sends system keyboard or mouse input and presses any requested keyboard modifiers. Omitted or false uses the provider default.",
                         "type": "boolean"
@@ -1556,6 +1599,49 @@
                   "windowId": {
                     "type": "string",
                     "minLength": 1
+                  },
+                  "zoom": {
+                    "type": "object",
+                    "properties": {
+                      "source": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "Attachment id of the latest full screenshot of this window."
+                      },
+                      "x": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "y": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "width": {
+                        "type": "integer",
+                        "exclusiveMinimum": 0,
+                        "maximum": 4294967295
+                      },
+                      "height": {
+                        "type": "integer",
+                        "exclusiveMinimum": 0,
+                        "maximum": 4294967295
+                      },
+                      "scale": {
+                        "type": "number",
+                        "minimum": 1
+                      }
+                    },
+                    "required": [
+                      "source",
+                      "x",
+                      "y",
+                      "width",
+                      "height",
+                      "scale"
+                    ],
+                    "additionalProperties": false
                   }
                 },
                 "required": [

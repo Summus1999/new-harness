@@ -41,6 +41,8 @@ kind: "package-reference"
 
 使用 `cua.getApp(selector)` 选择应用；它会获取授权、按需在后台启动已停止的应用，不读取辅助功能树。在 macOS 上，`cua.listApps()` 返回每个运行进程的数字 `pid`。应用 ID 优先使用 bundle ID，没有 bundle ID 时使用 PID 字符串。遇到同名或相同 bundle ID 的多个进程，把 `String(row.pid)` 传给 `cua.getApp()` 即可选中对应进程。应用发现统一使用带有 `identity: string | null` 的 `CuaAppInfo`；将非 null 的 identity 原样传给 `getApp`，可区分相同 ID 的应用。`findApps("")` 和 `findApps(null)` 列出发现范围内的全部应用，不受 `maxAppMatches` 限制，响应大小和时间限制仍然有效。`cua.getState()` 返回 `{ apps: await cua.listApps(), browsers: [] }`。Windows 返回提供方给出的应用 ID，不提供 PID。`app.launch()` 请求新实例并返回 `ActionResult`；当前 App 对象保持原选择，启动后的应用和窗口通过发现接口取得。`app.activate()`、`app.getWindows()` 和 `app.getWindow(windowId)` 操作选定的应用；`getWindow` 返回对象时不发送原生请求；窗口校验遵循各提供方的规则。进行任何截图或指针输入前，必须选择应用及其一个窗口。元素操作前须显式读取 `app.getAccessibilityTree()` 或 `window.getAccessibilityTree()`。AX 读取失败时仍可截图。读取应用或窗口时，可以单独传入 `maxElements` 或 `maxDepth`。省略的参数使用当前平台配置。在单个 API 实例内，门面按应用句柄保存一份当前辅助功能快照，该句柄的所有应用对象和窗口对象共享它，包括重复选择；每次新读取都会使上一份快照失效。元素操作使用最新快照 ID，因此调用方应使用最新树中的元素 ID，不应假定旧 ID 仍指向同一控件。元素 ID 是不透明字符串。macOS 和 Windows 共用的原始 `getState` 结果可返回 `hasUnreadableElements: true`，表示本次树中有未能读到的元素。其他情况下可省略该字段。节点数或深度达到上限时，由 `truncated` 单独标记。
 
+已知应用时，可用 `const v = await cua.start(selector)` 开始。它先检查当前能力，再按现有规则申请应用访问权并按需启动应用。桌面锁定、锁定状态未知或缺少辅助功能权限时，在访问应用前返回 `unavailable`。只有一个窗口或明确传入第二个参数 `windowId` 时，状态为 `ready`，结果包含 `app`、`win` 和首次读取的 `tree`。其他情况返回 `chooseWindow`，供程序从 `app` 和 `windows` 中明确选择。在持久程序中把 `v` 和图片保存在顶层变量中，供后续调用复用。首次判断直接使用这棵树。在执行动作的同一段程序中读取新状态，核实结果。
+
 `getAccessibilityTree({ showDiff: true })` 请求查看与上一次可比较的观察之间的变化。省略 `showDiff` 或传 `false` 可读取完整树。原始 `getState` 接受相同参数。
 
 通过 `getActionSchema(action)` 查询动作的参数 JSON Schema。
@@ -49,11 +51,13 @@ kind: "package-reference"
 
 通过 `connectCua(() => tools.cua)` 连接 PTC，或将自定义分派器传给 `createCuaApi(dispatch)`。观察方法返回结果供程序使用。需要展示时，调用 `inspect(await app.getWindows())` 或传入筛选后的值。`window.getScreenshot()` 返回 `Image`，其 `path` 指向程序可读取的附件文件，`width` 和 `height` 是图片的像素尺寸。使用 `inspect("操作前", before, "操作后", after)` 展示选中的截图，从 `window.windowId` 读取窗口 ID。
 
+辅助功能树无法唯一定位小目标时，用 `const detail = await win.zoom(shot, { x: 0, y: 100, width: 400, height: 120, scale: 3 })` 放大局部，再用 `inspect(detail.width, detail.height, detail)` 查看。传入同一窗口对象最近一次返回的完整截图，矩形必须在图内，坐标和尺寸均为整数，倍率至少为 1。宿主直接裁剪已存图片，仍受图片大小限制。用 `await win.clickZoom(detail, [x, y])` 点击，坐标从传入的局部图左上角算起。同一张完整截图可以同时保留多个局部区域，直到发生输入、重新截图或窗口尺寸变化。原有的 `win.click([x, y], { image: detail })` 仍然可用。普通像素点击仍按整图计算。输入或窗口尺寸变化后，再次放大前需要重新截图。
+
 `tools.cua` 的截图操作在 TypeScript 程序中返回 `Image`。宿主侧的规范化截图结果包含编码图像数据与持久的 `attachment` 引用；原生渲染器将坐标元数据和图片投影为模型内容。截图前要求附件服务可用，且已配置 `screenshotTarget` 或当前模型路由声明图片输入。图片接入或保存失败会拒绝调用。 失败调用带有结构化标识：原生与 Host 拒绝使用 `NativeError` 及原生或 Host code，例如 `APP_ACCESS_DENIED`、`NATIVE_TIMEOUT`，模型不支持图片输入时为 `MODEL_DOES_NOT_SUPPORT_IMAGES`，它仍属于 `NativeError`，因为这是本包唯一的错误类，其 message 也与所有 `NativeError` 一样带 `CODE: ` 前缀；缺少 Agent、附件服务或模型路由时使用 `ToolContextUnavailableError`；参数 schema 无法检查的参数错误使用 `ToolArgsError`；调用方取消后的原生取消记录为 `AbortError` 与 `ABORTED`。对象桥接保留截图字节和已校验的元数据，不重复上传或输出同一张图片。 `screenshotTarget.maxBytes` 是编码字节硬上限；继续缩图后，截图坐标使用最终编码尺寸。
 
 应用授权发生在启动、观察、截图和输入之前。会话许可按对话和应用身份持久化，重启 DSH 或关闭 Computer Use 后仍可复用，其他对话需要单独授权。长期许可要求平台提供可复用的应用身份。拒绝或撤销会关闭受影响的 Agent 连接，因此旧对象必须重新选择目标。取消、超时或重新连接后均不重放输入。
 
-动作返回 `dispatched` 布尔值；`mouseMove` 还会返回 `hoverRoute` 和 `systemPointerMoved`，`show()` 还会返回 `windowId` 和 `foregroundChanged`。请读取新状态以验证结果。截图和指针操作只能通过显式窗口对象使用。坐标操作默认使用最近返回截图中的像素；成功读取覆盖该窗口的 AX 或取得截图后，传入 `relative: true` 可使用 0～999 的整数坐标。仅选择窗口不会建立该观察。数值除以 1000 后按窗口尺寸缩放，并限制在窗口内。Host 在返回截图前解析附件归一化和当前模型的图片缩放规则，再将输入换算为提供方的原生窗口坐标。窗口尺寸变化会使截图映射失效，绝对坐标遇到 `SCREENSHOT_REQUIRED` 时需要重新截图。窗口缩放后以 `WINDOW_CHANGED` 拒绝旧坐标；单纯移动窗口不改变窗口内坐标。
+动作返回 `dispatched` 布尔值；`mouseMove` 还会返回 `hoverRoute` 和 `systemPointerMoved`，`show()` 还会返回 `windowId` 和 `foregroundChanged`。请读取新状态以验证结果。截图和指针操作只能通过显式窗口对象使用。坐标操作默认使用最近一次完整截图中的像素；成功读取覆盖该窗口的 AX 或取得截图后，传入 `relative: true` 可使用 0～999 的整数坐标。仅选择窗口不会建立该观察。数值除以 1000 后按窗口尺寸缩放，并限制在窗口内。Host 在返回截图前解析附件归一化和当前模型的图片缩放规则，再将输入换算为提供方的原生窗口坐标。窗口尺寸变化会使截图映射失效，绝对坐标遇到 `SCREENSHOT_REQUIRED` 时需要重新截图。窗口缩放后以 `WINDOW_CHANGED` 拒绝旧坐标；单纯移动窗口不改变窗口内坐标。
 
 支持系统输入的提供方允许 `mouseMove`、`toggleMouse`、`click`、`drag`、`pressKey` 和 `sendKeyEvent` 传入 `useSystemInput`。`true` 请求系统键鼠输入，省略或传 `false` 保留提供方的默认方式。`pressKey(key, modifiers, options)` 和 `sendKeyEvent(key, direction, options)` 的选项是第三个参数。
 
@@ -181,4 +185,6 @@ Computer Use 详情页的权限卡片、组件列表和来源信息使用 l3 边
 <a id="dev-note"></a>
 ### 开发备注
 
-无。
+运行 `pnpm run build:artifacts` 后，设置 `DEEPSEEK_API_KEY`，在仓库根目录运行 `node packages/experimental/cua/tests/evaluation/run.mjs`。12 道任务使用付费 DeepSeek API 和模拟窗口。可追加 `dense semantic` 等场景名来筛选任务。传入 `--rounds 3 --jobs 3` 可运行三轮，每轮最多同时执行三道独立任务。两项均默认为 1，超时也计入结果。汇总中列出每轮都通过的任务数，以及放大成功的任务中实际使用局部坐标完成点击的次数（按任务计）。每行 JSON 记录实际结果、误选、调用数、令牌数和耗时。误选后纠正仍判失败。标准错误流会输出与[基线](tests/evaluation/baseline.json)中单轮记录的对比。分别保存两个版本的标准输出，再运行 `node packages/experimental/cua/tests/evaluation/compare.mjs before.jsonl after.jsonl`，按轮次、场景和目标配对。记录不全或模型配置不一致时会报错。运行 `node --test packages/experimental/cua/tests/evaluation/evaluation.test.mjs` 可离线检查评分和图像。
+
+模拟窗口的页码和状态值相同且没有输入时，再次读取同一类信息计为重复观察。输入后的首次回读即使状态未变也算新观察。局部放大单独计数。

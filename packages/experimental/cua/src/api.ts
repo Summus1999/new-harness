@@ -2,7 +2,7 @@
 import type { z } from 'zod'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import { ActionNamesResult, ActionResult, ActionSchemaResult, AppResult, AppsResult, CapabilitiesResult, HoverResult, MouseMoveTargets, NativeAppsResult, Request, ShowResult, StateResult, WindowsResult } from './protocol.ts'
-import type { CuaApi, CuaApp, CuaAppHandle, CuaCapabilities, CuaDispatch, CuaOperation, CuaProgramImage, CuaSurface, CuaWindow } from './types.ts'
+import type { CuaApi, CuaApp, CuaAppHandle, CuaCapabilities, CuaDispatch, CuaOperation, CuaProgramImage, CuaSurface, CuaWindow, CuaZoom } from './types.ts'
 export type * from './types.ts'
 
 function requestIssueMessage(issues: readonly z.core.$ZodIssue[], parent: readonly PropertyKey[] = []): string {
@@ -50,6 +50,22 @@ export function createCuaApi(dispatch: CuaDispatch): CuaApi {
     async getCapabilities() {
       capabilities = CapabilitiesResult.parse(await call('getCapabilities', {}))
       return capabilities
+    },
+    async start(selector, windowId) {
+      const current = await api.getCapabilities()
+      if (current.sessionLocked !== false || !current.permissions.accessibility) {
+        return { status: 'unavailable', capabilities: current }
+      }
+      const app = await api.getApp(selector)
+      if (windowId === undefined) {
+        const windows = await app.getWindows()
+        const [first, second] = windows
+        if (!first || second) return { status: 'chooseWindow', capabilities: current, app, windows }
+        windowId = first.windowId
+      }
+      const win = await app.getWindow(windowId)
+      const tree = await win.getAccessibilityTree()
+      return { status: 'ready', capabilities: current, app, win, tree }
     },
     async listApps() {
       return NativeAppsResult.parse(await call('listApps', {})).map(({ id, name, bundleId, ...state }) => {
@@ -184,16 +200,37 @@ function createCuaObjects(call: ReturnType<typeof validatedCall>): {
         }
       })
 
-    return {
+    let full: CuaProgramImage | undefined
+    let details = new WeakMap<CuaProgramImage, CuaZoom>()
+    async function screenshot(params: Record<string, JsonValue>) {
+      const value = await base.call('screenshot', params)
+      if (value === null || typeof value !== 'object' || Array.isArray(value)
+        || typeof value.attachmentId !== 'string'
+        || typeof value.path !== 'string' || typeof value.width !== 'number' || typeof value.height !== 'number') {
+        throw new Error('The CUA program binding must return an Image for screenshots')
+      }
+      return value as CuaProgramImage
+    }
+
+    const win: CuaWindow = {
       ...base.surface, windowId,
       async getScreenshot() {
-        const value = await base.call('screenshot', {})
-        if (value === null || typeof value !== 'object' || Array.isArray(value)
-          || typeof value.attachmentId !== 'string'
-          || typeof value.path !== 'string' || typeof value.width !== 'number' || typeof value.height !== 'number') {
-          throw new Error('The CUA program binding must return an Image for screenshots')
-        }
-        return value as CuaProgramImage
+        full = await screenshot({})
+        details = new WeakMap()
+        return full
+      },
+      async zoom(shot, region) {
+        if (!full || shot !== full) throw new Error('Use the latest full screenshot from this window object')
+        const zoom = { ...region, source: full.attachmentId }
+        const frame = details
+        const image = await screenshot({ zoom })
+        if (frame !== details) throw new Error('The full screenshot changed during zoom. Inspect the current screenshot.')
+        frame.set(image, zoom)
+        return image
+      },
+      async clickZoom(image, point, options) {
+        if (!details.has(image)) throw new Error('Pass a zoom image from this window’s current screenshot to clickZoom')
+        return win.click(point, { ...options, image })
       },
       async mouseMove(targetPoint, options) {
         base.systemInputOptions('mouseMove', options?.useSystemInput)
@@ -208,6 +245,11 @@ function createCuaObjects(call: ReturnType<typeof validatedCall>): {
         return ActionResult.parse(await base.call('toggleMouse', { mouseButton, direction }, base.systemInputOptions('toggleMouse', options?.useSystemInput)))
       },
       async click(targetPoint, options) {
+        const image = options?.image
+        const zoom = image && details.get(image)
+        if (image !== undefined && (!zoom || typeof targetPoint === 'string' || options.relative)) {
+          throw new Error('Use a zoom image from this window’s current screenshot with crop pixels. Omit image for full screenshot pixels.')
+        }
         const mouseButton = options?.mouseButton ?? 'left'
         const clickCount = options?.clickCount ?? 1
         if (mouseButton !== 'left' && clickCount !== 1) throw new Error('Only left double-click is supported')
@@ -220,7 +262,8 @@ function createCuaObjects(call: ReturnType<typeof validatedCall>): {
           }, base.systemInputOptions('click', options?.useSystemInput))
         }
         const [x, y] = targetPoint
-        return base.action('click', { ...coordinateParams(appHandle, windowId), x, y, mouseButton, clickCount, ...modifiers, ...hold, ...relative }, base.systemInputOptions('click', options?.useSystemInput))
+        return base.action('click', { ...coordinateParams(appHandle, windowId), x, y, mouseButton, clickCount,
+          ...zoom && { zoom }, ...modifiers, ...hold, ...relative }, base.systemInputOptions('click', options?.useSystemInput))
       },
       async scroll(options) {
         if (options.deltaLinesX === 0 && options.deltaLinesY === 0) throw new Error('At least one scroll delta must be nonzero')
@@ -239,6 +282,7 @@ function createCuaObjects(call: ReturnType<typeof validatedCall>): {
         }, base.systemInputOptions('drag', options?.useSystemInput)))
       },
     }
+    return win
   }
   function createCuaApp(appHandle: CuaAppHandle, capabilities: CuaCapabilities): CuaApp {
     const base = createCuaSurface({ appHandle }, capabilities, params => ({ ...params, appHandle }), () => {

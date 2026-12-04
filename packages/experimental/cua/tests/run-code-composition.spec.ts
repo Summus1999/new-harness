@@ -940,3 +940,56 @@ it('reports notice-write failure without treating confirmed native release as un
   await f.run()
   expect(f.native.held.map(press => press.key)).toEqual(['w'])
 })
+
+it.each(['win.clickZoom(detail, [1.5, 1.5])', 'win.click([1.5, 1.5], { image: detail })'])(
+  'delivers one stored zoom across programs and maps %s before native dispatch', async (click) => {
+    const { model, native, run, agent } = await setup([
+      'var app = await cua.getApp("test.fixture"); var win = await app.getWindow("7"); var shot = await win.getScreenshot()',
+      'var detail = await win.zoom(shot, { x: 0, y: 0, width: 1, height: 1, scale: 3 }); inspect(detail)',
+      'await ' + click,
+    ])
+    await run()
+    const images = model.requests[2]!.messages.flatMap(message => message.content.filter(block => block.type === 'image'))
+    expect(images.map(image => image.attachment)).toMatchObject([{ width: 3, height: 3 }])
+    expect(native.calls.filter(call => call.method === 'screenshot')).toHaveLength(1)
+    expect(native.calls.find(call => call.method === 'click')?.params).toEqual({
+      appHandle: 'fixture-app', windowId: '7', x: 160, y: 100, mouseButton: 'left', clickCount: 1,
+    })
+    const dispatches = agent.session.snapshotEvents().filter(e => e.type === 'tool/ptc-dispatch')
+    expect(dispatches.filter(e => Request.parse(e.data.arguments).method === 'screenshot')).toHaveLength(2)
+  })
+
+it('keeps two details of one frame usable together and rejects both after the first input', async () => {
+  const { native, run, agent } = await setup([
+    'var app = await cua.getApp("test.fixture"); var win = await app.getWindow("7"); var shot = await win.getScreenshot()',
+    'var control = await win.zoom(shot, { x: 0, y: 0, width: 1, height: 1, scale: 3 }); inspect(control)',
+    'var label = await win.zoom(shot, { x: 0, y: 0, width: 1, height: 1, scale: 2 }); inspect(label)',
+    'await win.clickZoom(control, [1.5, 1.5])',
+    'await win.clickZoom(label, [1, 1])',
+    'await win.clickZoom(control, [1.5, 1.5])',
+  ])
+  await run()
+  expect(native.calls.filter(call => call.method === 'click').map(c => c.params)).toMatchObject([{ x: 160, y: 100 }])
+  const calls = agent.session.snapshotEvents().filter(e => e.type === 'tool/ptc-dispatch')
+  const clicks = calls.filter(e => Request.parse(e.data.arguments).method === 'click')
+  expect(clicks.map(e => e.data.isError)).toEqual([false, true, true])
+  for (const e of clicks.slice(1)) expect(JSON.stringify(e.data.content)).toContain('STALE_SNAPSHOT')
+})
+
+it('logs startup in one program and the action with its readback in the next', async () => {
+  const { native, run, agent } = await setup([
+    'const v = await cua.start("test.fixture"); inspect(v.tree)',
+    'await v.win.click("0"); inspect(await v.win.getAccessibilityTree())',
+  ])
+  await run()
+  const results = agent.session.deriveMessages().filter(message => message.role === 'tool')
+  expect(results.map(message => message.isError)).toEqual([false, false])
+  expect(JSON.stringify(results[0]?.content)).toContain('Count: 0')
+  expect(JSON.stringify(results[1]?.content)).toContain('Count: 1')
+  expect(native.state.count).toBe(1)
+  const calls = agent.session.snapshotEvents().filter(e => e.type === 'tool/ptc-dispatch')
+  expect(calls.map(e => [e.data.rootCallId, Request.parse(e.data.arguments).method])).toEqual([
+    ['cua-program-1', 'getCapabilities'], ['cua-program-1', 'getApp'], ['cua-program-1', 'listWindows'], ['cua-program-1', 'getState'],
+    ['cua-program-2', 'click'], ['cua-program-2', 'getState'],
+  ])
+})
