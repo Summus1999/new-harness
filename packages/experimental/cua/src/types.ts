@@ -26,6 +26,8 @@ type CuaParameters<M extends CuaOperation['method']> = Extract<CuaOperation, { m
 export type CuaDispatch = (operation: CuaOperation) => Promise<JsonValue>
 /** Stored screenshot returned to a program for explicit inspection. */
 export type CuaProgramImage = { readonly attachmentId: string; readonly path: string; readonly width: number; readonly height: number }
+/** Full screenshot pixels and magnification for one stored detail view. */
+export type CuaZoom = NonNullable<CuaParameters<'screenshot'>['zoom']>
 /** Accessibility observations of the requested content; each read replaces the application's current snapshot. */
 export interface CuaAccessibilityOptions {
   /** Expand menu contents. The default shows menu-bar entries only. */
@@ -87,7 +89,10 @@ export type CuaMouseButton = NonNullable<CuaParameters<'click'>['mouseButton']>
  * holdMs is a nonnegative integer in milliseconds, limited by maxClickHoldMs; zero releases immediately.
  * Explicit holds use pointer input; omission preserves ordinary clicks.
  */
-export type CuaClickOptions = Pick<CuaParameters<'click'>, 'mouseButton' | 'clickCount' | 'modifiers' | 'holdMs'> & CuaCoordinateOptions & CuaSystemInputOptions
+export type CuaClickOptions = Pick<CuaParameters<'click'>, 'mouseButton' | 'clickCount' | 'modifiers' | 'holdMs'> & CuaCoordinateOptions & CuaSystemInputOptions & {
+  /** Detail from the current full screenshot for absolute point input. Omit for full screenshot coordinates. */
+  image?: CuaProgramImage
+}
 /** One same-window drag; omitted button is left and omitted modifiers are empty. */
 export type CuaDragOptions = Pick<CuaParameters<'drag'>, 'mouseButton' | 'modifiers' | 'useSystemInput'> & CuaCoordinateOptions
 /** Clipboard representation delivered through the application's Paste command. */
@@ -215,6 +220,22 @@ export interface CuaWindow extends CuaSurface {
    */
   getScreenshot(): Promise<CuaProgramImage>
   /**
+   * Magnify stored pixels without observing the window again or changing full screenshot coordinates.
+   * @param shot - Latest full screenshot from this window.
+   * @param region - Integer rectangle in delivered pixels and scale of at least 1.
+   * @returns Detail image for inspection and absolute clicks until input, recapture or a window resize.
+   */
+  zoom(shot: CuaProgramImage, region: Omit<CuaZoom, 'source'>): Promise<CuaProgramImage>
+  /**
+   * Click inside a zoom of the current capture without converting coordinates to the full screenshot.
+   * @param image - Detail from this window’s current screenshot.
+   * @param point - Pixel offset from the top left of that detail at its delivered size.
+   * @param options - Button, click count, modifiers, hold duration and input route.
+   * @returns Dispatch evidence from the same authorized click operation as click.
+   */
+  clickZoom(image: CuaProgramImage, point: readonly [number, number],
+    options?: Omit<CuaClickOptions, 'image' | 'relative'>): Promise<CuaActionResult>
+  /**
    * Request a mouse move to an element or a point without pressing a button.
    * The provider reports the route and whether the system pointer moved.
    * Returning and subsequent observations do not restore the previous pointer position.
@@ -285,6 +306,16 @@ export interface CuaApp extends CuaSurface {
    */
   getWindow(windowId: string): Promise<CuaWindow>
 }
+/**
+ * First observation of a known application. Only a ready result owns a window and its current accessibility tree.
+ * Multiple windows are returned for explicit selection. An unavailable desktop leaves the app unselected.
+ */
+export type CuaObservation = { capabilities: CuaCapabilities } & (
+  | { status: 'unavailable' }
+  | { status: 'chooseWindow'; app: CuaApp; windows: CuaWindowInfo[] }
+  | { status: 'ready'; app: CuaApp; win: CuaWindow; tree: string }
+)
+
 /** Native app API; its caller owns global bindings and variable persistence. */
 export interface CuaApi {
   /**
@@ -292,6 +323,13 @@ export interface CuaApi {
    * @returns Reported native capabilities.
    */
   getCapabilities(): Promise<CuaCapabilities>
+  /**
+   * Check current capabilities, select an application with normal consent, and read one unambiguous window.
+   * @param selector - Same application id, identity or selector as getApp.
+   * @param windowId - Explicit window from the intended application. Omit to select only a sole window.
+   * @returns Current capabilities and either an initial tree, a window list or an unavailable status.
+   */
+  start(selector: string, windowId?: string): Promise<CuaObservation>
   /**
    * List applications with their current running state. Providers may enumerate only running applications.
    * @returns identifiers accepted by getApp and each application's running state.

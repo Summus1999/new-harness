@@ -6,9 +6,10 @@ export const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAACXBIWXMAAAPo
 
 /**
  * @param selectorPid Process ID accepted by getApp, when the fixture supports PID selection.
+ * @param options Optional synthetic desktop or observer of successful counter operations.
  * @returns An isolated desktop substitute and its observable native requests.
  */
-export function createNativeFixture(selectorPid) {
+export function createNativeFixture(selectorPid, options) {
   const calls = []
   const events = []
   const state = { count: 0, openedChannels: 0, closedChannels: 0 }
@@ -68,8 +69,10 @@ export function createNativeFixture(selectorPid) {
         events.push(`${key}:${params.direction}`)
         return { dispatched: true }
       }
+      if (options?.desktop) return options.desktop(method, params)
       if (method === 'listWindows') return [window]
       if (method === 'getState') {
+        options?.counter?.(method, state.count)
         observed = `fixture-snapshot-${++generation}`
         const tree = `- [0] AXButton "Increment"\n- AXStaticText "Count: ${state.count}"`
         let output = tree
@@ -86,8 +89,10 @@ export function createNativeFixture(selectorPid) {
           tree: output, windows: [window], truncated: false }
       }
       if (method === 'click') {
+        if (params.x !== undefined) return { dispatched: true }
         if (params.snapshotId !== observed || params.elementId !== '0') throw new Error('Use the latest Increment element')
         state.count++
+        options?.counter?.(method, state.count)
         return { dispatched: true }
       }
       if (method === 'screenshot') return { windowId: params.windowId, mimeType: 'image/png', data: png,

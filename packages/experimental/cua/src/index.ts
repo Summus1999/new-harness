@@ -23,6 +23,7 @@ import type { CuaAppHandle, CuaOperation, CuaStartupCapabilities } from './types
 import { ApplicationIcon, AppResult, NativeScreenshotResult, Request, SystemInputRequest, ScreenshotResult } from './protocol.ts'
 import { CuaConfigFields, type CuaScreenshotTargetConfig, type CuaStandaloneRunCodeConfig } from './config.ts'
 import { fixedScreenshotTarget, installCuaTools } from './tool-registration.ts'
+import { magnify } from './zoom.ts'
 import { CuaCoordinates } from './coordinates.ts'
 import { observeNativeWindows } from './native-observation.ts'
 import { ToolArgsError, ToolContextUnavailableError, type ToolDefinition, type ToolExecution } from '@deepseek-ai/dsh-tools'
@@ -317,16 +318,28 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
             ? { maxElements: config.maxElements, maxDepth: config.maxDepth, ...params }
             : method === 'drag' ? { ...params, durationMs: config.dragDurationMs, steps: config.dragSteps }
               : params
-      const requestNative = () => client.request(method, nativeParams, signal, execution.callId)
+      const requestNative = () => {
+        if ('appHandle' in parsedParams && method !== 'screenshot' && method !== 'getState'
+          && method !== 'listWindows' && method !== 'listActions') {
+          execution.coordinates.invalidateCrops(parsedParams.appHandle as CuaAppHandle)
+        }
+        return client.request(method, nativeParams, signal, execution.callId)
+      }
       const confirmRead = (request.method === 'getState' || request.method === 'screenshot') && request.params.windowId
+        && !(request.method === 'screenshot' && request.params.zoom)
         ? backend.windowRead?.({ agent, client, access, appHandle: request.params.appHandle as CuaAppHandle,
           windowId: request.params.windowId })
         : undefined
       if (method === 'screenshot') {
         const { attachments, target } = await screenshotStore(ctx, execution, config.screenshotTarget)
-        const reply = await requestNative()
-        const screenshot = NativeScreenshotResult.parse(reply)
-        if (screenshot.windowId !== parsedParams.windowId) throw new NativeError('NATIVE_PROTOCOL', 'Native screenshot belongs to another window')
+        const { windowId, zoom } = parsedParams
+        const app = parsedParams.appHandle as CuaAppHandle
+        const crop = zoom && execution.coordinates.crop(app, windowId, zoom)
+        const reply = crop ? undefined : await requestNative()
+        const screenshot = crop
+          ? await magnify(attachments, crop, windowId, zoom, signal)
+          : NativeScreenshotResult.parse(reply)
+        if (screenshot.windowId !== windowId) throw new NativeError('NATIVE_PROTOCOL', 'Native screenshot belongs to another window')
         signal.throwIfAborted()
         const stage = async <T>(name: string, operation: () => Promise<T>): Promise<T> => {
           try { return await operation() } catch (error) {
@@ -342,6 +355,7 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
         const refs = await stage('image admission', () => admitEncodedImages(attachments, [{ data: screenshot.data, mediaType: screenshot.mimeType }]))
         signal.throwIfAborted()
         let attachment = refs[0] as ImageAttachmentRef
+        const stored = attachment
         const original = attachment.originalDimensions ?? attachment
         if (original.width !== screenshot.pixelWidth || original.height !== screenshot.pixelHeight) {
           throw new NativeError('NATIVE_PROTOCOL', 'Native screenshot dimensions disagree with its decoded image')
@@ -352,8 +366,12 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
           attachment = await stage('image storage', () => attachments.saveImage({ data: image.data, mediaType: image.mediaType }))
           signal.throwIfAborted()
         }
-        execution.coordinates.screenshot(parsedParams.appHandle as CuaAppHandle, screenshot.windowId, screenshot.bounds, image)
-        confirmRead?.(reply)
+        if (crop) crop.commit(image)
+        else {
+          execution.coordinates.screenshot(app, windowId, screenshot.bounds, image,
+            { original: stored, deliveredId: attachment.attachmentId, bounds: screenshot.bounds })
+          if (reply !== undefined) confirmRead?.(reply)
+        }
         return { ...screenshot, mimeType: image.mediaType, data: Buffer.from(image.data).toString('base64'),
           pixelWidth: image.width, pixelHeight: image.height, coordinateSpace: 'screenshot-pixels', attachment }
       }

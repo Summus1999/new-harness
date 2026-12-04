@@ -6,9 +6,13 @@ export const png: string
 
 /**
  * @param selectorPid Process ID accepted by getApp, when the fixture supports PID selection.
+ * @param options Optional synthetic desktop or observer of successful counter operations.
  * @returns An isolated desktop substitute and its observable native requests.
  */
-export function createNativeFixture(selectorPid?: number): {
+export function createNativeFixture(selectorPid?: number, options?: {
+  desktop?: (method: string, params: Record<string, JsonValue>) => JsonValue
+  counter?: (method: string, count: number) => void
+}): {
   createChannel: NativeChannelFactory
   calls: Array<{ id: string; method: string; params: Record<string, JsonValue> }>
   events: string[]

@@ -1,10 +1,31 @@
 /** Agent-owned mapping from observed screenshot pixels or integer ratios to native window coordinates. */
+import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import { z } from 'zod'
-import type { CuaAppHandle, CuaOperation, CuaWindowInfo } from './types.ts'
+import type { CuaAppHandle, CuaOperation, CuaWindowInfo, CuaZoom, CuaBounds } from './types.ts'
 import { NativeError } from './native-client.ts'
 
+interface Capture {
+  original: ImageAttachmentRef
+  deliveredId: ImageAttachmentRef['attachmentId']
+  bounds: CuaBounds
+  details?: Map<string, { bounds: CuaBounds; width: number; height: number }>
+}
+
+// Store only the delivered geometry for each distinct crop of the current capture.
+function zoomKey({ source, x, y, width, height, scale }: CuaZoom): string {
+  return JSON.stringify([source, x, y, width, height, scale])
+}
+
+interface Crop {
+  original: ImageAttachmentRef
+  region: { left: number; top: number; width: number; height: number }
+  bounds: CuaBounds
+  commit(image: { width: number; height: number }): void
+}
+
 interface Frame {
+  capture?: Capture
   width: number
   height: number
   image?: { width: number; height: number }
@@ -38,13 +59,60 @@ export class CuaCoordinates {
    * @param windowId - selected native window.
    * @param bounds - capture-time window size in the provider’s native units.
    * @param image - encoded model-request image dimensions.
+   * @param capture - Stored full image for subsequent zoom requests, when available.
    */
   screenshot(
     appHandle: CuaAppHandle, windowId: string, bounds: { width: number; height: number }, image: { width: number; height: number },
+    capture?: Capture,
   ): void {
     let frames = this.applications.get(appHandle)
     if (!frames) { frames = new Map(); this.applications.set(appHandle, frames) }
-    frames.set(windowId, { width: bounds.width, height: bounds.height, image: { width: image.width, height: image.height } })
+    frames.set(windowId, {
+      width: bounds.width, height: bounds.height, image: { width: image.width, height: image.height }, ...capture && { capture },
+    })
+  }
+
+  /**
+   * Resolve a crop against the stored original. Round outwards so both edges include every requested pixel.
+   * @param app - Authorized application.
+   * @param windowId - Selected window.
+   * @param zoom - Rectangle in delivered full screenshot pixels.
+   * @returns Source, exact extraction rectangle and a commit guarded against replacement during encoding.
+   */
+  crop(app: CuaAppHandle, windowId: string, zoom: CuaZoom): Crop {
+    const frame = this.applications.get(app)?.get(windowId)
+    const capture = frame?.capture
+    if (!frame?.image || !capture || capture.deliveredId !== zoom.source) {
+      throw new NativeError('STALE_SNAPSHOT', 'Take a fresh full screenshot of this window before zooming')
+    }
+    const { original, bounds } = capture
+    const { x, y, width, height } = zoom
+    if (x + width > frame.image.width || y + height > frame.image.height) {
+      throw new NativeError('INVALID_ARGUMENT', 'Zoom rectangle extends outside the full screenshot')
+    }
+    const left = Math.floor(x * original.width / frame.image.width)
+    const top = Math.floor(y * original.height / frame.image.height)
+    const region = { left, top,
+      width: Math.ceil((x + width) * original.width / frame.image.width) - left,
+      height: Math.ceil((y + height) * original.height / frame.image.height) - top }
+    const area = {
+      x: bounds.x + left * bounds.width / original.width, y: bounds.y + top * bounds.height / original.height,
+      width: region.width * bounds.width / original.width, height: region.height * bounds.height / original.height,
+    }
+    return { original, region, bounds: area, commit: (image) => {
+      if (this.applications.get(app)?.get(windowId)?.capture !== capture) {
+        throw new NativeError('STALE_SNAPSHOT', 'The screenshot changed during zoom. Capture it again')
+      }
+      capture.details ??= new Map()
+      capture.details.set(zoomKey(zoom), { bounds: area, width: image.width, height: image.height })
+    } }
+  }
+
+  /** Invalidate pre-input crops without changing ordinary full-window coordinate behavior.
+   * @param app - Application whose input may affect any of its windows.
+   */
+  invalidateCrops(app: CuaAppHandle): void {
+    for (const frame of this.applications.get(app)?.values() ?? []) delete frame.capture
   }
 
   /**
@@ -60,10 +128,22 @@ export class CuaCoordinates {
     if (!frame || frame.width <= 0 || frame.height <= 0) throw new NativeError('STALE_SNAPSHOT', 'Read fresh window state before coordinate input')
     const relative = params.relative === true
     if (!relative && !frame.image) throw new NativeError('SCREENSHOT_REQUIRED', 'Take a fresh screenshot before using absolute pixel coordinates')
+    const zoom = 'zoom' in params ? params.zoom : undefined
+    const detail = zoom && frame.capture?.details?.get(zoomKey(zoom))
+    if (zoom && !detail) {
+      throw new NativeError('STALE_SNAPSHOT', 'Inspect a fresh zoom of this window before clicking')
+    }
+    delete native.zoom
     const convert = (value: number, axis: 'width' | 'height'): number => {
-      const pixels = frame.image?.[axis] ?? frame[axis]
+      const pixels = detail?.[axis] ?? frame.image?.[axis] ?? frame[axis]
       if (relative) return Math.min(value / 1000 * frame[axis], Math.max(0, frame[axis] - 1))
-      if (value >= pixels) throw new NativeError('INVALID_ARGUMENT', 'Coordinate is outside the latest screenshot')
+      if (value >= pixels) throw new NativeError('INVALID_ARGUMENT', detail
+        ? `Use crop-local pixels from (0,0) inside ${detail.width}×${detail.height}. Omit image for full screenshot pixels.`
+        : 'Coordinate is outside the latest screenshot')
+      if (detail && frame.capture) {
+        const origin = axis === 'width' ? 'x' : 'y'
+        return detail.bounds[origin] - frame.capture.bounds[origin] + value * detail.bounds[axis] / pixels
+      }
       return value * frame[axis] / pixels
     }
     delete native.relative

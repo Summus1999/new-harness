@@ -4,12 +4,12 @@ import type { CuaApi, CuaApp, CuaSurface, CuaWindow } from '@deepseek-ai/dsh-cua
 import { COMMON_GUIDANCE, withHeldInputGuidance, withSystemInputGuidance } from '@deepseek-ai/dsh-cua/guidance'
 import { GUIDANCE, PLATFORM_GUIDANCE, PROGRAM_GUIDANCE } from '../src/guidance.ts'
 
-const apiNames: Array<keyof CuaApi> = ['getCapabilities', 'listApps', 'findApps', 'getState', 'getApp']
+const apiNames: Array<keyof CuaApi> = ['getCapabilities', 'start', 'listApps', 'findApps', 'getState', 'getApp']
 const accessibilityNames: Array<Exclude<keyof CuaSurface, 'sendKeyEvent'>> = [
   'getAccessibilityTree', 'listActions', 'getActionSchema', 'invoke', 'performAction', 'setValue', 'selectText',
 ]
 const appNames: Array<keyof CuaApp> = ['appHandle', 'launch', 'activate', 'getWindows', 'getWindow']
-const windowNames: Array<keyof CuaWindow> = ['windowId', 'getScreenshot', 'mouseMove', 'toggleMouse', 'click', 'scroll', 'drag']
+const windowNames: Array<keyof CuaWindow> = ['windowId', 'getScreenshot', 'zoom', 'clickZoom', 'mouseMove', 'toggleMouse', 'click', 'scroll', 'drag']
 const getActionSchemaLine = '- getActionSchema(action: string) -> JSON Schema — query the parameter schema for an action.'
 
 it('keeps file-tool instructions in PTC and limits the program guidance to available bindings', () => {
@@ -100,8 +100,8 @@ it('enumerates every public method once in its catalog entry', () => {
   for (const catalog of [COMMON_GUIDANCE, GUIDANCE, PROGRAM_GUIDANCE]) {
     for (const signature of signatures) expect(catalog.split('\n').filter(line => line.startsWith(`- ${signature}`))).toHaveLength(1)
   }
-  expect(signatures).toHaveLength(28)
-  expect(new Set(signatures.map(signature => signature.slice(signature.indexOf('.') + 1, -1))).size).toBe(27)
+  expect(signatures).toHaveLength(31)
+  expect(new Set(signatures.map(signature => signature.slice(signature.indexOf('.') + 1, -1))).size).toBe(30)
   expect(COMMON_GUIDANCE).toContain('app.appHandle')
   expect(COMMON_GUIDANCE).toContain('window.windowId')
 })
@@ -222,7 +222,7 @@ it('omits raw protocol details from operation guidance', () => {
 
 it('prioritizes reported API availability over instruction text in the prologue', () => {
   const prologue = COMMON_GUIDANCE.split('\n\n')[0]
-  expect(prologue).toContain('Always use cua.getCapabilities() to confirm whether a specific API is available on the current platform; its reported capabilities take precedence over availability statements in these instructions.')
+  expect(prologue).toContain('Use the capabilities returned by cua.start or cua.getCapabilities() to check API availability. Reported capabilities take precedence over these instructions.')
 })
 
 it('documents explicit inspection and separate key arguments', () => {
@@ -235,11 +235,11 @@ it('omits stale names and unrelated operations', () => {
   for (const stale of ['getAXState', 'emit', 'disableDiffing', 'performSecondaryAction', 'hover(', 'keyChord', 'window.typeText', 'window.pressKey', 'elementIndex', 'verified: false', 'browser tabs']) expect(GUIDANCE).not.toContain(stale)
 })
 
-it('adds system-input selection to exactly the six supported methods', () => {
+it('offers system input on clickZoom and the supported pointer and keyboard methods', () => {
   const catalog = withSystemInputGuidance(PROGRAM_GUIDANCE)
   const selected = catalog.split('\n').filter(line => line.startsWith('- ') && line.split(' -> ')[0]?.includes('useSystemInput'))
     .map(line => line.slice(2, line.indexOf('(')))
-  expect(selected).toEqual(['mouseMove', 'toggleMouse', 'click', 'drag', 'pressKey', 'sendKeyEvent'])
+  expect(selected).toEqual(['clickZoom', 'mouseMove', 'toggleMouse', 'click', 'drag', 'pressKey', 'sendKeyEvent'])
 })
 
 it('rejects malformed provider input signatures instead of truncating their text', () => {

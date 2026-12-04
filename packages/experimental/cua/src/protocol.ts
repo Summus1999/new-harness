@@ -20,6 +20,11 @@ const click = { ...pointer, clickCount: z.union([z.literal(1), z.literal(2)]).op
   holdMs: z.number().int().nonnegative().optional()
     .describe('Milliseconds between each mouse press and release; omitted for an ordinary click.') }
 const window = { ...app, windowId }
+const zoom = z.object({
+  source: z.string().min(1).describe('Attachment id of the latest full screenshot of this window.'),
+  x: z.int().nonnegative(), y: z.int().nonnegative(), width: pixelDimension, height: pixelDimension,
+  scale: z.number().min(1),
+}).strict()
 const jsonValue = z.json()
 /** Provider-issued element reference from an accessibility observation. */
 export const elementId = z.string().min(1)
@@ -82,7 +87,7 @@ function requestSchema<I extends z.ZodRawShape>(input: I) {
     z.object({ method: z.literal('mouseMove'), params: z.union(MouseMoveTargets.map(target => target.extend(input))) }).strict(),
     z.object({ method: z.literal('click'), params: z.union([
       z.object({ ...snapshot, ...click, ...input }).strict(),
-      z.object({ ...absoluteCoordinate, ...click, ...input }).strict(),
+      z.object({ ...absoluteCoordinate, ...click, zoom: zoom.optional(), ...input }).strict(),
       z.object({ ...relativeCoordinate, ...click, ...input }).strict(),
     ]) }).strict(),
     operation('setValue', { ...snapshot, value: jsonValue }),
@@ -99,7 +104,7 @@ function requestSchema<I extends z.ZodRawShape>(input: I) {
         deltaLinesX: z.number().int().min(-10).max(10), deltaLinesY: z.number().int().min(-10).max(10) }).strict(),
     ]) }).strict(),
     z.object({ method: z.literal('drag'), params: z.union(dragTargets.map(target => target.extend(input))) }).strict(),
-    operation('screenshot', window),
+    operation('screenshot', { ...window, zoom: zoom.optional() }),
   ])
 }
 

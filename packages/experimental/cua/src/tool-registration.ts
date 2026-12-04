@@ -15,7 +15,8 @@ import type { CuaScreenshotTargetConfig } from './config.ts'
 import { CUA_PROMPT_SECTION_NAME } from './guidance.ts'
 
 const programDescription = 'Run a TypeScript program to observe and operate desktop applications. '
-  + 'The global cua object is ready to use; retain application and window objects across calls. '
+  + 'The global cua object is ready to use. This is a persistent REPL. Top-level variables survive across calls. '
+  + 'Use cua.start(id) once for a known app. Continue with retained variables without repeating setup or capture. Prefer click("17") for a control marked [17] in the tree. Combine action and verification in one program. Save the readback for the next decision. '
   + 'Call other session tools directly outside cua_run_code. '
   + 'Use inspect(...values) to display selected text and images.'
 

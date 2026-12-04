@@ -42,7 +42,10 @@ export function nativeProtocol(
     const extension = resources.get(method)
     for (const variant of variants(params)) {
       // The Host resolves image pixels and relative coordinates before native dispatch.
-      if (variant.properties) delete variant.properties.relative
+      if (variant.properties) {
+        delete variant.properties.relative
+        delete variant.properties.zoom
+      }
       if (variant.required) variant.required = variant.required.filter(name => name !== 'relative')
       if (extension !== undefined) {
         const extra = z.toJSONSchema(extension)

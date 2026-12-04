@@ -1268,3 +1268,105 @@ it('forwards explicit system input for clicks and both keyboard operations', asy
     appHandle: 'app-17', key: 'shift', direction: 'down', useSystemInput: true,
   } })
 })
+
+it('uses any detail of the current screenshot for explicit pixel clicks on its own window', async () => {
+  const f = fixture()
+  const app = await f.api.getApp('Editor')
+  const win = await app.getWindow('23')
+  const other = await app.getWindow('24')
+  const shot = await win.getScreenshot()
+  const region = { x: 0, y: 0, width: 1, height: 1, scale: 3 }
+  await expect(other.zoom(shot, region)).rejects.toThrow('latest full screenshot')
+  f.dispatch.mockResolvedValueOnce({ ...IMAGE, width: 3, height: 3, attachmentId: 'crop' })
+  const detail = await win.zoom(shot, region)
+  const zoom = { ...region, source: shot.attachmentId }
+  expect(f.dispatch).toHaveBeenLastCalledWith({ method: 'screenshot', params: { appHandle: 'app-17', windowId: '23', zoom } })
+  await expect(other.click([1, 1], { image: detail })).rejects.toThrow('zoom image')
+  await expect(win.click([1, 1], { image: detail, relative: true })).rejects.toThrow('zoom image')
+  await expect(win.click(element('0'), { image: detail })).rejects.toThrow('zoom image')
+  await expect(other.clickZoom(detail, [1, 1])).rejects.toThrow('zoom image')
+  await expect(win.clickZoom(shot, [1, 1])).rejects.toThrow('zoom image')
+  f.dispatch.mockResolvedValueOnce({ ...IMAGE, width: 2, height: 2, attachmentId: 'label' })
+  await win.zoom(shot, { ...region, scale: 2 })
+  await win.clickZoom(detail, [2, 1], { clickCount: 2, modifiers: ['shift'] })
+  expect(f.dispatch).toHaveBeenLastCalledWith({ method: 'click', params: {
+    appHandle: 'app-17', windowId: '23', x: 2, y: 1, mouseButton: 'left', clickCount: 2, modifiers: ['shift'], zoom,
+  } })
+  await win.click([1, 1], { image: detail })
+  expect(f.dispatch).toHaveBeenLastCalledWith({ method: 'click', params: {
+    appHandle: 'app-17', windowId: '23', x: 1, y: 1, mouseButton: 'left', clickCount: 1, zoom,
+  } })
+  await win.getScreenshot()
+  await expect(win.clickZoom(detail, [1, 1])).rejects.toThrow('zoom image')
+  await expect(win.click([1, 1], { image: detail })).rejects.toThrow('zoom image')
+})
+
+it('rejects a late zoom response after the same full image was captured again', async () => {
+  const f = fixture()
+  const win = await (await f.api.getApp('Editor')).getWindow('23')
+  const shot = await win.getScreenshot()
+  const response = Promise.withResolvers<JsonValue>()
+  f.dispatch.mockReturnValueOnce(response.promise)
+  const pending = win.zoom(shot, { x: 0, y: 0, width: 1, height: 1, scale: 2 })
+  await win.getScreenshot()
+  response.resolve({ ...IMAGE, width: 2, height: 2, attachmentId: 'late' })
+  await expect(pending).rejects.toThrow('full screenshot changed')
+})
+
+describe('first observation of a known app', () => {
+  it('reads a sole window once and reuses its snapshot until the next explicit read', async () => {
+    const f = fixture()
+    const view = await f.api.start('Editor')
+    expect(view.status).toBe('ready')
+    if (view.status !== 'ready') throw new Error('Expected the fixture window')
+    expect(view.tree).toBe('Tree 1')
+    expect(view.win.windowId).toBe('23')
+    await view.win.click(element('0'))
+    expect(f.dispatch.mock.calls.at(-1)?.[0].params).toMatchObject({ snapshotId: 'snapshot-1', windowId: '23' })
+    expect(await view.win.getAccessibilityTree()).toBe('Tree 2')
+    expect(f.dispatch.mock.calls.map(([op]) => op.method)).toEqual([
+      'getCapabilities', 'getApp', 'listWindows', 'getState', 'click', 'getState',
+    ])
+  })
+
+  it.each([true, null])('checks current lock state %s before selecting an app, even with cached capabilities', async (sessionLocked) => {
+    const f = fixture()
+    await f.api.getCapabilities()
+    f.setCapabilities({ ...capabilities, sessionLocked })
+    expect(await f.api.start('Editor')).toMatchObject({ status: 'unavailable', capabilities: { sessionLocked } })
+    expect(f.dispatch.mock.calls.map(([op]) => op.method)).toEqual(['getCapabilities', 'getCapabilities'])
+  })
+
+  it('leaves the app unselected without accessibility permission', async () => {
+    const f = fixture()
+    f.setCapabilities({ ...capabilities, permissions: { accessibility: false, screenRecording: true } })
+    expect((await f.api.start('Editor')).status).toBe('unavailable')
+    expect(f.dispatch).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([[], ['23', '24']].map(ids => ({ ids })))('returns the inventory without guessing among $ids', async ({ ids }) => {
+    const f = fixture()
+    f.setWindows(ids)
+    const view = await f.api.start('Editor')
+    expect(view).toMatchObject({ status: 'chooseWindow', windows: ids.map(windowInfo) })
+    expect(f.dispatch.mock.calls.map(([op]) => op.method)).toEqual(['getCapabilities', 'getApp', 'listWindows'])
+  })
+
+  it('uses a supplied opaque window id without enumerating or activating windows', async () => {
+    const f = fixture()
+    f.setWindows(['23', '24'])
+    f.setCapabilities({ ...capabilities, appLevelAccessibility: false })
+    const view = await f.api.start('Editor', '24')
+    expect(view).toMatchObject({ status: 'ready', win: { windowId: '24' }, tree: 'Tree 1' })
+    expect(f.dispatch.mock.calls.map(([op]) => op.method)).toEqual(['getCapabilities', 'getApp', 'getState'])
+    expect(f.dispatch.mock.calls.at(-1)?.[0].params).toMatchObject({ windowId: '24' })
+  })
+
+  it('propagates a refused selection without trying another app or a visual fallback', async () => {
+    const f = fixture()
+    const refusal = new NativeError('APP_ACCESS_DENIED', 'Access denied')
+    f.dispatch.mockResolvedValueOnce(capabilities).mockRejectedValueOnce(refusal)
+    await expect(f.api.start('Editor')).rejects.toBe(refusal)
+    expect(f.dispatch.mock.calls.map(([op]) => op.method)).toEqual(['getCapabilities', 'getApp'])
+  })
+})

@@ -1,5 +1,9 @@
 /** Pixel mappings follow the delivered screenshot and invalidate independently of element ids. */
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
+import { Buffer } from 'node:buffer'
+import type { AttachmentId } from '@deepseek-ai/dsh-attachment'
+import sharp from 'sharp'
+import { magnify } from '../src/zoom.ts'
 import { CuaCoordinates } from '../src/coordinates.ts'
 import { Request } from '../src/protocol.ts'
 import type { CuaAppHandle, CuaWindowInfo } from '../src/types.ts'
@@ -112,4 +116,80 @@ it('keeps other windows mapped during scoped observations and only removes the s
   expect(coordinates.parameters(call('click', { x: 640, y: 480 }))).toMatchObject({ x: 320, y: 240 })
   coordinates.observe(handle, [], '7')
   expect(() => coordinates.parameters(call('click', { x: 0, y: 0 }))).toThrow('STALE_SNAPSHOT')
+})
+
+function capturedWindow() {
+  const coordinates = new CuaCoordinates()
+  const bounds = window(800, 600, -240).bounds
+  const original = { attachmentId: 'source' as AttachmentId,
+    mediaType: 'image/png' as const, width: 1600, height: 1200, bytes: 100 }
+  coordinates.screenshot(handle, '7', bounds, { width: 400, height: 300 }, { original, bounds, deliveredId: 'full' as AttachmentId })
+  const zoom = { source: 'full', x: 120, y: 30, width: 80, height: 40, scale: 3 }
+  return { coordinates, zoom }
+}
+
+it('maps cropped clicks using actual delivered dimensions and preserves full-window coordinates', () => {
+  const { coordinates, zoom } = capturedWindow()
+  const crop = coordinates.crop(handle, '7', zoom)
+  expect(crop.region).toEqual({ left: 480, top: 120, width: 320, height: 160 })
+  const request = call('click', { x: 60, y: 30, zoom })
+  expect(() => coordinates.parameters(request)).toThrow('STALE_SNAPSHOT')
+  crop.commit({ width: 120, height: 60 })
+  expect(coordinates.parameters(request)).toEqual({ appHandle: handle, windowId: '7', x: 320, y: 100 })
+  expect(coordinates.parameters(call('click', { x: 60, y: 30 }))).toMatchObject({ x: 120, y: 60 })
+  expect(() => coordinates.parameters(call('click', { x: 120, y: 0, zoom }))).toThrow('INVALID_ARGUMENT')
+  const label = { ...zoom, x: 0 }
+  coordinates.crop(handle, '7', label).commit({ width: 240, height: 120 })
+  expect(coordinates.parameters(request)).toMatchObject({ x: 320, y: 100 })
+  const other = call('click', { x: 60, y: 30, zoom: label })
+  expect(coordinates.parameters(other)).toMatchObject({ x: 40, y: 80 })
+  expect(() => coordinates.parameters(call('click', { x: 60, y: 30, zoom: { ...label, x: 1 } }))).toThrow('STALE_SNAPSHOT')
+  coordinates.invalidateCrops(handle)
+  for (const prior of [request, other]) expect(() => coordinates.parameters(prior)).toThrow('STALE_SNAPSHOT')
+})
+
+it('refuses other windows, arbitrary attachment ids, and out-of-bounds crops', () => {
+  const { coordinates, zoom } = capturedWindow()
+  expect(() => coordinates.crop(handle, '8', zoom)).toThrow('STALE_SNAPSHOT')
+  expect(() => coordinates.crop(handle, '7', { ...zoom, source: 'source' })).toThrow('STALE_SNAPSHOT')
+  expect(() => coordinates.crop(handle, '7', { ...zoom, y: 261 })).toThrow('INVALID_ARGUMENT')
+  expect(() => coordinates.crop(handle, '7', { ...zoom, x: 321 })).toThrow('INVALID_ARGUMENT')
+  expect(() => call('click', { x: 1, y: 1, relative: true, zoom })).toThrow()
+  expect(() => call('screenshot', { zoom: { ...zoom, width: 0 } })).toThrow()
+  expect(() => call('screenshot', { zoom: { ...zoom, scale: 0 } })).toThrow()
+})
+
+it.each(['input', 'resize', 'close', 'recapture'])('rejects a crop that finishes after %s', (reason) => {
+  const { coordinates, zoom } = capturedWindow()
+  const crop = coordinates.crop(handle, '7', zoom)
+  if (reason === 'input') coordinates.invalidateCrops(handle)
+  if (reason === 'resize') coordinates.observe(handle, [window(801, 600)])
+  if (reason === 'close') coordinates.observe(handle, [])
+  if (reason === 'recapture') coordinates.screenshot(handle, '7', window(800, 600).bounds, { width: 400, height: 300 })
+  expect(() => { crop.commit({ width: 240, height: 120 }) }).toThrow('STALE_SNAPSHOT')
+  expect(() => coordinates.crop(handle, '7', zoom)).toThrow('STALE_SNAPSHOT')
+})
+
+it('renders the requested region at fractional scale and bounds image allocation before reading', async () => {
+  const { coordinates, zoom } = capturedWindow()
+  const crop = coordinates.crop(handle, '7', zoom)
+  const data = await sharp({ create: { width: 1600, height: 1200, channels: 3, background: 'black' } })
+    .composite([{ input: { create: { width: 320, height: 160, channels: 3, background: 'red' } }, left: 480, top: 120 }])
+    .png().toBuffer()
+  const readImage = vi.fn(async () => ({ ref: crop.original, data }))
+  const imageLimits = { maxImageBytes: 500_000, maxImagesPerMessage: 1, maxMessageImageBytes: 500_000,
+    maxImagePixels: 2_000_000, maxImageDimension: 1600, mediaTypes: ['image/png'] as const }
+  const controller = new AbortController()
+  const render = (scale: number) => magnify({ imageLimits, readImage }, crop, '7', { ...zoom, scale }, controller.signal)
+  await expect(render(21)).rejects.toThrow('INVALID_ARGUMENT')
+  expect(readImage).not.toHaveBeenCalled()
+  const result = await render(1.5)
+  expect(result).toMatchObject({ pixelWidth: 120, pixelHeight: 60, windowId: '7', bounds: crop.bounds })
+  const { channels } = await sharp(Buffer.from(result.data, 'base64')).stats()
+  expect(channels.map(c => c.mean).slice(0, 3)).toEqual([255, 0, 0])
+  readImage.mockResolvedValueOnce({ ref: crop.original, data: Buffer.from('bad data') })
+  await expect(render(2)).rejects.toThrow('SCREENSHOT_IMAGE_FAILED')
+  controller.abort()
+  await expect(render(3)).rejects.toMatchObject({ name: 'AbortError' })
+  expect(readImage).toHaveBeenCalledTimes(2)
 })
