@@ -27,6 +27,8 @@ Provide the shared DeepSeek Messages transport, request configuration, and model
 <a id="use-this-package"></a>
 ## Use this package
 
+`registerDeepSeekProvider` registers the optional balance reader with the same lifetime as the inference route. The credential provider owns the billing endpoint and its authorization.
+
 This package exports the transport library; the provider plugins register routes with the harness LLM service. It captures connection options from Config references once per operation.
 
 The adapter accepts the LLM service's [request-only user inputs](../llm/README.md#use-this-package) alongside durable history; omitting request-only identity and attribution does not alter provider content.

@@ -26,6 +26,7 @@
  * @module dsh-llm-pi-ai/adapter
  */
 
+import { billingTarget } from './balance.ts'
 import type {
   Api,
   AuthContext,
@@ -38,7 +39,7 @@ import type {
   ThinkingLevel,
 } from '@earendil-works/pi-ai'
 import {
-  attributionHeaders,
+  attributionHeaders, requestBalance, type LlmBalanceResult,
   contentHasImage,
   LlmAdapter,
   LlmError,
@@ -285,6 +286,28 @@ export class PiAiAdapter extends LlmAdapter {
 
   constructor(private readonly config: PiAiAdapterOptions) {
     super()
+  }
+
+  /**
+   * Resolve the same key as inference after matching the official service origin.
+   * @param provider - active route selected by the balance panel.
+   * @param signal - request lifetime shared by auth and the HTTP response.
+   * @returns account funds, remaining plan quota or a local billing action.
+   */
+  override async balance(provider: string, signal: AbortSignal): Promise<LlmBalanceResult> {
+    const snapshot = this.current()
+    const profile = this.profileOf(snapshot, provider)
+    const origins = new Set(snapshot.models.getModels(provider).map(model => new URL(model.baseUrl).origin))
+    if (profile.baseURL) origins.add(new URL(profile.baseURL).origin)
+    const target = billingTarget(provider, origins)
+    if (typeof target !== 'function') return target
+    const apiKey = await this.config.resolveApiKey(provider, profile)
+    const auth = await snapshot.models.getAuth(provider, { ...apiKey === undefined ? {} : { apiKey }, signal })
+    if (auth?.auth.baseUrl && !origins.has(new URL(auth.auth.baseUrl).origin)) return { status: 'unsupported' }
+    const key = apiKey ?? auth?.auth.apiKey
+    if (!key) return { status: 'missing' }
+    const { url, authorization, decode } = target(key)
+    return requestBalance(url, { authorization }, signal, decode)
   }
 
   override imageRequestTarget(provider: string, model: string, image: ImageAttachmentRef) {

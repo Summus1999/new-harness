@@ -28,6 +28,7 @@ export class DeepSeekAdapter<C extends Connection = Connection> extends LlmAdapt
 
   constructor(private readonly dependencies: DeepSeekAdapterOptions<C>) {
     super()
+    if (dependencies.balance) this.balance = dependencies.balance
     this.files = dependencies.resolveFiles?.() ?? new DeepSeekFileStore()
   }
 

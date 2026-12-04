@@ -1,1 +1,1 @@
-SettingsFeedbackSign out
+SettingsAPI balancesFeedbackSign out

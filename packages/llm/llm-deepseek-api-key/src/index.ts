@@ -1,6 +1,6 @@
 /** API-key authentication, credential-gated discovery, and the official model listing for the official DeepSeek route. */
 import type { Context } from '@deepseek-ai/cordis'
-import { APP_IDENTITY, INVALID_CREDENTIAL_CODE, LlmError } from '@deepseek-ai/dsh-llm'
+import { requestBalance, APP_IDENTITY, INVALID_CREDENTIAL_CODE, LlmError } from '@deepseek-ai/dsh-llm'
 import type { LlmModelBadge } from '@deepseek-ai/dsh-llm'
 import type {} from '@deepseek-ai/cordis-plugin-loader'
 import { DeepSeekAuthError } from '@deepseek-ai/dsh-deepseek-auth'
@@ -9,6 +9,7 @@ import {
   catalogModelInfo, createModelListingCache, refuseListedModel, registerDeepSeekProvider, resolveListedCatalog,
 } from '@deepseek-ai/dsh-llm-deepseek'
 import type { CatalogRefusal, DeepSeekCatalogModel, DeepSeekRequestAuth, ListingView, ModelListing } from '@deepseek-ai/dsh-llm-deepseek'
+import { deepSeekBalance } from './balance.ts'
 import { Config, plainOptions, resolveAdapterOptions } from './config.ts'
 import type { ResolvedDeepSeekOptions } from './config.ts'
 
@@ -91,6 +92,16 @@ export function apply(ctx: Context, config: Config): void {
   ])
   registerDeepSeekProvider<OfficialConnection>(ctx, PROVIDER, {
     providerName: 'DeepSeek API',
+    async balance(_provider, signal) {
+      const connection = options()
+      const url = 'https://api.deepseek.com/user/balance'
+      if (new URL(connection.baseURL).origin !== new URL(url).origin) return { status: 'unsupported' }
+      const auth = await ctx.deepseekAuth.authorize({
+        consumer: settingsNs, accepts: ['api-key'], billing: 'api-key', destination: { url },
+        connections: { 'api-key': { baseURL: connection.baseURL, reference: connection.apiKeyEnv } },
+      })
+      return auth ? requestBalance(url, auth.headers, signal, deepSeekBalance) : { status: 'missing' }
+    },
     options: () => {
       const connection = options()
       return connectionOf(connection, connection.listing === undefined ? undefined : listings.current())

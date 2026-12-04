@@ -234,6 +234,8 @@ export const VIEWER_ENDPOINT_CLASSES = {
   'mcpManager/watch': 'owner-only', // owner MCP server management
   'permissionPresets/catalog': 'owner-only', // owner permission presets
   'permissionPresets/set': 'owner-only', // owner switches the sandbox and approval preset; a viewer may not call it at any tier
+  'llmBalance/list': 'owner-only', // owner inspects billing routes
+  'llmBalance/get': 'owner-only', // owner reads account balances
   'llm/discoverModels': 'owner-only', // owner discovers models
   'web/listProviders': 'owner-only', // owner web search and fetch settings
   'agentPresets/list': 'owner-only', // owner agent presets

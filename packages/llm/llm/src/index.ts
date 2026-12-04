@@ -12,6 +12,7 @@ import { deepFreeze } from '@deepseek-ai/dsh-util-values'
 import type {
   GenerateOptions,
   RequestMessage,
+  LlmBalanceResult,
   LlmConfigurableProvider,
   LlmDiscoveredModel,
   LlmFailure,
@@ -27,6 +28,7 @@ import type {
   ToolSchema,
   ToolUpdate,
 } from './types.ts'
+import { balanceConfig, LlmBalance, type BalanceConfig } from './balance.ts'
 import { freezeMessage } from './message.ts'
 import { resolveRetryPolicy } from './retry-policy.ts'
 import type { ResolvedRetryPolicy } from './retry-policy.ts'
@@ -42,6 +44,7 @@ import {
 import type { FileAttachmentRef, ImageAttachmentRef, ImageRequestTarget } from '@deepseek-ai/dsh-attachment'
 
 export * from './attribution.ts'
+export { LlmBalance, requestBalance, type BalanceConfig } from './balance.ts'
 export * from './brand.ts'
 export * from './error.ts'
 export type * from './types.ts'
@@ -188,6 +191,14 @@ export interface PreparedAdapterCall {
  * DeepSeek and library-backed pi-ai adapters meet this contract through different internals.
  */
 export abstract class LlmAdapter {
+  /**
+   * Read provider credits without starting inference.
+   * @param provider - registered route whose credentials and endpoint must be used.
+   * @param signal - request lifetime and deadline.
+   * @returns a normalized reading, billing destination or query status.
+   */
+  balance?(provider: string, signal: AbortSignal): Promise<LlmBalanceResult>
+
   /**
    * Describe one provider route owned by this adapter.
    * @param provider - a route passed to `registerAdapter()` for this instance.
@@ -341,8 +352,11 @@ export class LlmRuntime extends TypertRemoteService {
     (request: LlmModelDiscoveryRequest, signal?: AbortSignal) => Promise<readonly LlmDiscoveredModel[]>
   >()
 
-  constructor(ctx: Context) {
+  static Config = balanceConfig
+
+  constructor(ctx: Context, policy: BalanceConfig = balanceConfig({})) {
     super(ctx, 'llm')
+    ctx.plugin(LlmBalance, { list: () => this.listProviders(), lookup: provider => this.adapters.get(provider), policy })
   }
 
   /** Notify topology observers without letting one broken listener veto the commit. */

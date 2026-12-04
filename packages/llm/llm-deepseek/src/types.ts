@@ -1,6 +1,6 @@
 /** Model catalog and request-local dependencies for DeepSeek Messages. */
 import type {
-  ImageAttachmentAccess, LlmError, LlmModelInfo, ModelModality, ResolvedRetryPolicy,
+  ImageAttachmentAccess, LlmBalanceResult, LlmError, LlmModelInfo, ModelModality, ResolvedRetryPolicy,
   SystemPromptUpdate, ToolUpdate,
 } from '@deepseek-ai/dsh-llm'
 import type { AttachmentStore, ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
@@ -116,6 +116,8 @@ export interface DeepSeekAdapterOptions<Connection extends DeepSeekConnectionOpt
   onExtensionsUnaccepted?: (detail: { provider: string; model: string; error: unknown }) => void
   /** Provider label for selectors; omission uses the protocol family name. */
   providerName?: string
+  /** Optional query using the same route and credentials as inference. */
+  balance?: (provider: string, signal: AbortSignal) => Promise<LlmBalanceResult>
   /** Provider-owned catalog availability; omission exposes no discovery entries. */
   discoverModels?: (provider: string) => Promise<LlmModelInfo[]>
   /** Current validated connection facts; called once per operation. */

@@ -923,6 +923,13 @@ interface PreparedLlmCall {
  */
 declare abstract class LlmAdapter {
   /**
+   * Read provider credits without starting inference.
+   * @param provider - registered route whose credentials and endpoint must be used.
+   * @param signal - request lifetime and deadline.
+   * @returns a normalized reading, billing destination or query status.
+   */
+  balance?(provider: string, signal: AbortSignal): Promise<LlmBalanceResult>;
+  /**
    * Describe one provider route owned by this adapter.
    * @param provider - a route passed to `registerAdapter()` for this instance.
    * @returns detached display metadata whose id must equal `provider`.
@@ -1233,6 +1240,30 @@ stream(options: GenerateOptions): AsyncIterable<StreamChunk>
 Types: [FileAttachmentRef](attachment.zh.md) · [ImageAttachmentRef](attachment.zh.md) · [ImageRequestTarget](attachment.zh.md)
 
 Source: [`packages/llm/llm/src/index.ts`](../../packages/llm/llm/src/index.ts)
+
+<a id="ctxllmbalance--llmbalance"></a>
+
+### `ctx.llmBalance` — `LlmBalance`
+
+Remote queries accept only a registered provider ID. The route owns both destination and authorization.
+
+```ts cordis-catalog
+/**
+ * List registered routes without loading keys or contacting providers.
+ * @returns live routes and the UI's on-demand refresh policy.
+ */
+@Remote list(): { providers: LlmProviderInfo[]; maxAgeMs: number; concurrency: number }
+
+/**
+ * Query one provider and discard responses from a replaced route.
+ * @param provider - active inference route.
+ * @param signal - cancelled when the requesting surface leaves.
+ * @returns sanitized credit amounts or a reportable status, without provider response text.
+ */
+@Remote async get(provider: string, signal: AbortSignal): Promise<LlmBalanceResult>
+```
+
+Source: [`packages/llm/llm/src/balance.ts`](../../packages/llm/llm/src/balance.ts)
 
 <a id="ctxpiaiproviders--piaiproviders"></a>
 

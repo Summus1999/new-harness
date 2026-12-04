@@ -24,6 +24,9 @@
       "path": "../ui-settings/tsconfig.client.json"
     },
     {
+      "path": "../ui-model-selection"
+    },
+    {
       "path": "../ui-primitives"
     },
     {
