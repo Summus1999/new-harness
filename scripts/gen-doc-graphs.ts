@@ -154,6 +154,13 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Owns durable intake, the hosted sessions of every admitted chat, and explicitly authorized reads and publications.',
   },
   {
+    key: 'composerPrediction',
+    pkg: 'composer-prediction',
+    title: 'Next message suggestions',
+    mode: 'service',
+    note: 'Predicts one editable message for an active composer from recent human turns and final replies.',
+  },
+  {
     key: 'cotTranslation',
     pkg: 'experimental-client-ui-cot-translation',
     title: 'Reasoning translation Remote',

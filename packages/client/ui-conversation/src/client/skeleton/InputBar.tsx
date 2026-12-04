@@ -290,12 +290,24 @@ export const InputBar = memo(function InputBar({
 
   // The keymap handlers read live bar state through this ref so the editor
   // registration survives re-renders without re-arming per keystroke.
+  type SuggestionHandler = (action: 'accept' | 'dismiss') => boolean
+  const preview = useRef<SuggestionHandler | undefined>(undefined)
+  const bindSuggestion = useCallback((handler: SuggestionHandler) => {
+    preview.current = handler
+    return () => { if (preview.current === handler) preview.current = undefined }
+  }, [])
+  const available = useCallback(() => {
+    const state = keyboard?.snapshot
+    return state?.phase === 'plain' && !state.draft && !state.attachmentIds.length && !state.queue.length
+      && editor !== null && !editor.isComposing() && editor.getRootElement()?.hasAttribute('data-composer-composing') === false
+  }, [keyboard, editor])
+  const suggestion = (action: 'accept' | 'dismiss'): boolean => preview.current?.(action) ?? false
   const gate = useRef({
-    locked, machineBusy, canSteerQueue, running, steeringAvailable, busyEnter,
+    locked, machineBusy, canSteerQueue, running, steeringAvailable, busyEnter, suggestion,
     intakeFiles, uploadsPending, uploadsHeldText, showToast, canAcceptDrop,
   })
   gate.current = {
-    locked, machineBusy, canSteerQueue, running, steeringAvailable, busyEnter,
+    locked, machineBusy, canSteerQueue, running, steeringAvailable, busyEnter, suggestion,
     intakeFiles, uploadsPending, uploadsHeldText, showToast, canAcceptDrop,
   }
 
@@ -504,6 +516,14 @@ export const InputBar = memo(function InputBar({
           workspacePickerOpen={workspacePickerOpen}
           onWorkspaceKeyDown={onWorkspaceKeyDown}
           hint={hint}
+          suggestion={occurrence === 'main' && variant !== 'hero' && sessionId !== undefined && editable && !promptDenied
+            && historyOpen && subagent === null && !planActive && !hasGoal && !activity && !commandMenuOpen
+            && !pendingHumanInput && !submissionPending && !input.queue.length && input.phase === 'plain'
+            && draft === '' && !input.attachmentIds.length
+            ? renderSlot('conversation.input.suggestion', {
+              running, mobile, draftRev: input.draftRev, available, bind: bindSuggestion,
+            })
+            : null}
           showPlaceholder={draft === '' && attachments.length === 0 && !claimActive}
         />
         <div ref={rowRef} className={css.row}>

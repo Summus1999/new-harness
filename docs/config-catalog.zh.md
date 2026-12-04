@@ -1015,6 +1015,37 @@ export interface ToolResultPruneConfig {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-compaction-tool-result-pruner -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-composer-prediction -->
+<a id="deepseek-aidsh-composer-prediction"></a>
+
+## `@deepseek-ai/dsh-composer-prediction`
+
+- `inject`: `typert` · `agents` · `sessions` · `sessionProjections` · `llm`
+- `source`: [`packages/experimental/composer-prediction/src/index.ts:44`](../packages/experimental/composer-prediction/src/index.ts)
+
+```ts config-catalog
+/** Host limits for independent, potentially billable calls. */
+export interface Config {
+  /** Maximum number of whole exchanges to retain. */
+  maxExchanges: number
+  /** UTF-8 budget for instruction plus serialized transcript. */
+  maxInputBytes: number
+  /** Provider output budget including any reasoning tokens. */
+  maxOutputTokens: number
+  /** Maximum literal suggestion length in code points. */
+  maxChars: number
+  /** Delay before preparing the request, in milliseconds. */
+  idleDelayMs: number
+  /** Lifetime from turn end through generation, in milliseconds. */
+  timeoutMs: number
+  /** Host-wide simultaneous prediction limit. */
+  maxConcurrent: number
+  /** Maximum dispatched calls per rolling hour on this Host. */
+  maxCallsPerHour: number
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-composer-prediction -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-cordis-host-runner -->
 <a id="deepseek-aidsh-cordis-host-runner"></a>
 

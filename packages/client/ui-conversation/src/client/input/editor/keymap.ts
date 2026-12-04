@@ -32,6 +32,8 @@ import { $isQuoteNode } from './QuoteNode.tsx'
 export interface ComposerKeymapHandlers {
   /** Keyboard arbitration while the menu is open ('pass' when no pipeline). */
   arbitrate(key: ArbitrateKey, composing: boolean): ArbitrateOutcome
+  /** A preview may handle plain Tab or Escape only after menu arbitration. */
+  suggestion?(action: 'accept' | 'dismiss'): boolean
   /** Space adjudication; true = a claim was applied — the keystroke is consumed. */
   space(): boolean
   /** Dismiss the popupSelect shell (Escape layering: an open overlay closes first). */
@@ -228,6 +230,7 @@ export function registerComposerKeymap(editor: LexicalEditor, handlers: Composer
   }
   const onCompositionStart = (): void => {
     composing = true
+    handlers.suggestion?.('dismiss')
     syncComposition()
   }
   const onCompositionEnd = (): void => {
@@ -293,14 +296,21 @@ export function registerComposerKeymap(editor: LexicalEditor, handlers: Composer
     // consuming the draft.
     editor.registerCommand(
       KEY_TAB_COMMAND,
-      event => arrow(event.shiftKey ? 'tabBack' : 'tab')(event),
+      (event) => {
+        if (arrow(event.shiftKey ? 'tabBack' : 'tab')(event)) return true
+        if (event.shiftKey || event.ctrlKey || event.metaKey || event.altKey || isComposingEvent(event, recentlyComposing)
+          || !handlers.suggestion?.('accept')) return false
+        event.preventDefault()
+        return true
+      },
       COMMAND_PRIORITY_CRITICAL,
     ),
     editor.registerCommand(KEY_ESCAPE_COMMAND, (event) => {
       // Escape layering: an open overlay closes; claimed without an overlay
       // does NOT release (deleting the command chip is the only exit gesture).
       handlers.dismissPopup()
-      if (handlers.arbitrate('escape', isComposingEvent(event, recentlyComposing)) === 'consumed') {
+      const composing = isComposingEvent(event, recentlyComposing)
+      if (handlers.arbitrate('escape', composing) === 'consumed' || (!composing && handlers.suggestion?.('dismiss'))) {
         event.preventDefault()
         return true
       }

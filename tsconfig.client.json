@@ -63,6 +63,7 @@
     { "path": "./packages/client/ui-plugin-recommendations" },
     { "path": "./packages/client/ui-file-drag" },
     { "path": "./packages/session/message-quotes" },
+    { "path": "./packages/experimental/composer-prediction/tsconfig.client.json" },
     { "path": "./packages/experimental/client-ui-cot-translation/tsconfig.client.json" },
     { "path": "./packages/client/product-analytics/tsconfig.client.json" },
     { "path": "./packages/shared-texture/shared-texture/tsconfig.client.json" },

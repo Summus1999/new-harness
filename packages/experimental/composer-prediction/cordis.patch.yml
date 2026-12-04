@@ -1,0 +1,3 @@
+- insert:
+    - id: composer-prediction
+      name: '@deepseek-ai/dsh-composer-prediction'

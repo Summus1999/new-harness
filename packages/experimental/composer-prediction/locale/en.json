@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Next message suggestions",
+    "description": "Use recent conversation text to suggest an editable follow-up. Extra model calls may cost tokens. Inputs are saved in the session log.",
+    "detail": "docs/DETAIL.md"
+  }
+}

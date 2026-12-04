@@ -209,6 +209,7 @@
     "tests/draft-attachment-session-switch.e2e.ts",
     "tests/composer-focus.e2e.ts",
     "tests/composer-placeholder.e2e.ts",
+    "tests/composer-prediction.e2e.ts",
     "tests/context-meter.e2e.ts",
     "tests/cordis-tool-round.e2e.ts",
     "tests/web-search-round.e2e.ts",

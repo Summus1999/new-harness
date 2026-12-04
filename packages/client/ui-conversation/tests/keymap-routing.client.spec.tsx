@@ -122,26 +122,40 @@ describe('keymap keydown routing', () => {
       .mockReturnValueOnce('consumed')
       .mockReturnValueOnce('pick-highlighted')
       .mockReturnValue('pass')
-    registerComposerKeymap(editor, {
-      arbitrate,
+    const suggestion = vi.fn(() => false)
+    onTestFinished(() => { editor.setRootElement(null); root.remove() })
+    onTestFinished(registerComposerKeymap(editor, {
+      arbitrate, suggestion,
       space: () => false,
       dismissPopup: () => {}, recallHistory: () => false,
       canSubmit: () => true,
       submit: () => {},
       intakeFiles: () => {},
       pasteText: () => {},
-    })
+    }))
     const consumed = fireEvent.keyDown(root, { key: 'Tab', keyCode: 9 })
     expect(arbitrate).toHaveBeenCalledWith('tab', false)
     expect(consumed).toBe(false) // consumed: preventDefault fired
     const picked = fireEvent.keyDown(root, { key: 'Tab', keyCode: 9 })
     expect(picked).toBe(false) // picked: the completion replaces native traversal
+    expect(suggestion).not.toHaveBeenCalled()
     const passed = fireEvent.keyDown(root, { key: 'Tab', keyCode: 9 })
     expect(passed).toBe(true) // pass: the browser keeps native focus traversal
 
     // Shift+Tab is the menu's exit key, never its settle key.
     fireEvent.keyDown(root, { key: 'Tab', keyCode: 9, shiftKey: true })
     expect(arbitrate).toHaveBeenLastCalledWith('tabBack', false)
+    fireEvent.keyDown(root, { key: 'Tab', ctrlKey: true })
+    expect(suggestion).toHaveBeenCalledTimes(1)
+    suggestion.mockReturnValue(true)
+    expect(fireEvent.keyDown(root, { key: 'Tab', keyCode: 9 })).toBe(false)
+    expect(suggestion).toHaveBeenLastCalledWith('accept')
+    expect(fireEvent.keyDown(root, { key: 'Escape' })).toBe(false)
+    expect(suggestion).toHaveBeenLastCalledWith('dismiss')
+    suggestion.mockClear()
+    fireEvent.compositionStart(root)
+    fireEvent.keyDown(root, { key: 'Tab', keyCode: 9 })
+    expect(suggestion.mock.calls).toEqual([['dismiss']])
   })
 
   describe('Home and End', () => {

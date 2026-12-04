@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Nachrichtenvorschläge",
+    "description": "Erstellt aus dem letzten Gespräch einen bearbeitbaren Vorschlag. Zusätzliche Modellanfragen können Kosten verursachen und werden im Sitzungsprotokoll gespeichert.",
+    "detail": "docs/DETAIL.md"
+  }
+}

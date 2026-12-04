@@ -63,6 +63,8 @@ Web 和桌面端共享[代码工作工具偏好](../../packages/client/ui-settin
 
 `ui-conversation` 对每个 `SessionBinding.eventSource` 只绑定一次。它的 event registry 把持久 Session event 与 Client-only `assistant/live-chunk` update 关联成稳定的业务 Context，view registry 则 materialize target snapshot。Chat Assistant、Trajectory Assistant 与 Turn Tail 同时解释 live chunk 和持久 settlement 中嵌入的紧凑 stream，因此重连与分页历史无需持久 token 行即可复现相同 Assistant 状态。`ui-chat` 与 `ui-trajectory` 分别注册自己的 Definition 和 builder：它们可以解释同一 event family，但不会导入或共享彼此的最终 display model。Shell 选择一个已注册 view，再通过标准 hook 与 Slot 交付其 snapshot。[Conversation](conversation.zh.md)定义 Context identity、replay、Location data、target builder 与 keyed renderer。
 
+可选的[下一条输入建议](../../packages/experimental/composer-prediction/README.zh.md)插件只在主输入框观察到实时完成的轮次时请求预测。`ComposerPredictionResult` 返回对应轮次的结束序号和 `none` 或 `suggestion`。只有后者包含可插入的纯文本。
+
 `ui-slots` 提供类型化 registry 与 lifecycle ledger；`ui-renderer` 是唯一通过 `useSyncExternalStore` 绑定裸 observable、拥有 React context 并渲染 root tree 的包。功能 component 通过推导出的 props 接收 framework hook、owner prop、store action 与显式 injection。[Web Client Slots](slots.zh.md)列出这些输入、扩展 API 与当前 Slot 层级。
 
 ## 数据通路
@@ -126,6 +128,27 @@ Web 和桌面端共享[代码工作工具偏好](../../packages/client/ui-settin
 ## Cordis API
 
 Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.zh.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
+
+<a id="ctxcomposerprediction--composerprediction"></a>
+
+### `ctx.composerPrediction` — `ComposerPrediction`
+
+Session-bound Remote and owner of all in-flight prediction work.
+
+```ts cordis-catalog
+/**
+ * Atomically claim one live completion. No history lookup or Session activation.
+ * @param sessionId - currently displayed Session.
+ * @param endSeq - sequence of its latest completed turn end.
+ * @param signal - withdrawal of the requesting editor.
+ * @returns one editable line or a normal abstention.
+ */
+@Remote({ resources: { session: sessionId => sessionId } }) async predict(sessionId: SessionId, endSeq: SessionSeq, signal: AbortSignal): Promise<ComposerPredictionResult>
+```
+
+Types: [SessionId](core.zh.md) · [SessionSeq](session.zh.md)
+
+Source: [`packages/experimental/composer-prediction/src/index.ts`](../../packages/experimental/composer-prediction/src/index.ts)
 
 <a id="ctxsessionstatus--sessionstatusservice"></a>
 

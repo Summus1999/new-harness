@@ -63,6 +63,8 @@ Web and desktop share the [Coding Tools preference](../../packages/client/ui-set
 
 `ui-conversation` binds once to each `SessionBinding.eventSource`. Its event registry correlates durable Session events and Client-only `assistant/live-chunk` updates into stable business Contexts, and its view registry materializes target snapshots. Chat Assistant, Trajectory Assistant, and Turn Tail interpret both live chunks and the compact streams embedded in durable settlements, so reconnect and paged history reproduce the same Assistant state without durable token rows. `ui-chat` and `ui-trajectory` register separate Definitions and builders: they may interpret the same event family, but they do not import or share each other's final display model. The shell selects a registered view and passes its snapshot through standard hooks and Slots. [Conversation](conversation.md) defines Context identity, replay, Location data, target builders, and keyed renderers.
 
+The optional [Next message suggestions](../../packages/experimental/composer-prediction/README.md) plugin requests a prediction only when the main composer observes a live completion. `ComposerPredictionResult` identifies the turn end and returns either `none` or `suggestion`. Only a suggestion contains plain text for insertion.
+
 `ui-slots` provides the typed registry and lifecycle ledger; `ui-renderer` is the only package that binds bare observables through `useSyncExternalStore`, owns React contexts, and renders the root tree. Feature components receive framework hooks, owner props, store actions, and explicit injection through their derived props. [Web Client Slots](slots.md) lists those inputs, extension APIs, and the current Slot hierarchy.
 
 ## Data paths
@@ -126,6 +128,27 @@ Use the four detailed references according to the extension being added:
 ## Cordis API
 
 Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
+
+<a id="ctxcomposerprediction--composerprediction"></a>
+
+### `ctx.composerPrediction` — `ComposerPrediction`
+
+Session-bound Remote and owner of all in-flight prediction work.
+
+```ts cordis-catalog
+/**
+ * Atomically claim one live completion. No history lookup or Session activation.
+ * @param sessionId - currently displayed Session.
+ * @param endSeq - sequence of its latest completed turn end.
+ * @param signal - withdrawal of the requesting editor.
+ * @returns one editable line or a normal abstention.
+ */
+@Remote({ resources: { session: sessionId => sessionId } }) async predict(sessionId: SessionId, endSeq: SessionSeq, signal: AbortSignal): Promise<ComposerPredictionResult>
+```
+
+Types: [SessionId](core.md) · [SessionSeq](session.md)
+
+Source: [`packages/experimental/composer-prediction/src/index.ts`](../../packages/experimental/composer-prediction/src/index.ts)
 
 <a id="ctxsessionstatus--sessionstatusservice"></a>
 
